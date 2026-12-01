@@ -11,7 +11,7 @@
 
 <br>
 
-[<img src="Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/assets/badges/paper.png" alt="Paper" height="34">](Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/paper/Deep-DS_paper_v1%20%28Predefense%29.pdf)
+[<img src="Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/assets/badges/paper.png" alt="Paper" height="34">](Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/paper/Paper%20of%20Multimodal%20DS%20Detection%20Full%20Report%21%21%21.pdf)
 [<img src="Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/assets/badges/notebook.png" alt="Notebook" height="34">](Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/notebook/deep_ds_pipeline_v2.ipynb)
 [<img src="Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/assets/badges/logs.png" alt="Logs" height="34">](Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/logs/run_output_v2.txt)
 
@@ -220,7 +220,7 @@ Lowering the threshold trades specificity for sensitivity (3 → 1 missed DS cas
 ```text
 Deep-DS-Multimodal-Down-Syndrome-Screening/
 └── Deep-DS-Multimodal-Down-Syndrome-Screening/
-    ├── 📄 paper/        draft paper (PDF + DOCX, v1 run)
+    ├── 📄 paper/        final paper (PDF; v1 run)
     ├── 📓 notebook/     Kaggle pipeline (v2): preprocessing, model, XAI, ablation, CV
     ├── 🧾 logs/         run output (v2) and revised-code listing
     ├── 🖼️ figures/      20 figures from the runs (renamed in reading order)
