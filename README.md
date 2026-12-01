@@ -123,7 +123,7 @@ flowchart TB
 
 ## 📊 Results
 
-### Independent test set (243 pseudo-pairs · 73 DS · 170 Healthy)
+### Hold-out split (243 class-matched pseudo-pairs · 73 DS · 170 Healthy)
 
 | | Accuracy | F1 (DS) | AUC-ROC | Sensitivity | Specificity |
 |---|:--:|:--:|:--:|:--:|:--:|
@@ -131,6 +131,8 @@ flowchart TB
 | **Notebook (v2 run)** | **0.9753** | **0.9589** | **0.9927** | 0.9589 | 0.9824 |
 
 v2 confusion matrix: 167 TN · 3 FP · 3 FN · 70 TP. Weights restored from epoch 15 (v2) vs epoch 1 (v1).
+
+These are reported results from different model versions, not a single comparison. The samples are class-matched across unrelated datasets, not patient-level multimodal cases.
 
 <table>
 <tr>
@@ -145,6 +147,8 @@ v2 confusion matrix: 167 TN · 3 FP · 3 FN · 70 TP. Weights restored from epoc
 |---|:--:|:--:|:--:|:--:|:--:|
 | Paper (v1) | 96.05% | 0.9338 | 0.9929 ± 0.0036 | 0.9261 | 0.9752 |
 | Notebook (v2) | 97.09% ± 1.59 | 0.9499 ± 0.0281 | 0.9961 ± 0.0031 | 0.9241 | 0.9912 |
+
+**Validation caveat:** the v2 notebook pools train, validation, and hold-out samples before five-fold splitting. Its CV includes the original hold-out samples, so it is not independent confirmation of the hold-out result. The paper's values are reported as published and have not been independently reproduced here.
 
 <details open>
 <summary><b>🧪 Ablation (notebook v2)</b> — the clinical-only branch scores highest</summary>
@@ -201,17 +205,18 @@ Lowering the threshold trades specificity for sensitivity (3 → 1 missed DS cas
 
 <a id="evidence"></a>
 
-## 🔬 Claims vs evidence
+## 🔬 Final-paper claims checked against repository evidence
 
-| Claim in the paper | Evidence in this repo |
+| Claim in the final paper | What the supplied artifacts establish |
 |---|---|
-| Test AUC 0.9253, CV AUC 0.9929 ± 0.0036 | ⚠️ paper-only (v1); latest notebook run gives 0.9927 / 0.9961 ± 0.0031 |
-| Multimodal fusion beats every single branch (DeLong *p* < 0.05) | ❌ contradicted by paper Table 12 and by the notebook ablation; **no DeLong code** |
-| 95% bootstrap CI [0.9104, 0.9402] | ❓ no supporting code or output |
-| Grad-CAM localises NT / nasal bone with 85.7% accuracy | ❓ no code (no expert annotations, no IoU) · ⚠️ figure shows blank maps |
-| LIME consistent on 87% of DS images | ❓ no supporting code or output |
-| SHAP: thalami_height, it_height most discriminative | ⚠️ depends on the run; v2 figures rank other features, and the class is synthetic |
-| Clinical DS data come from annotations + SMOTE | ❌ notebook builds the DS class synthetically |
+| Test AUC 0.9253; CV AUC 0.9929 ± 0.0036 | Final paper v1 reports these values. The separate v2 log reports test AUC 0.9927 and CV AUC 0.9961 ± 0.0031. Do not mix the versions; v2 CV includes the hold-out samples. |
+| Multimodal fusion beats every single branch (DeLong *p* < 0.05) | **Not supported.** Paper Table 12 reports single-branch AUCs of 0.9786, 0.9758, and 0.9943 versus 0.9253 for fusion; its stated positive ΔAUCs conflict with those values. The supplied notebook/logs contain no reproducible DeLong analysis. |
+| 95% bootstrap CI [0.9104, 0.9402] | The paper reports this interval, but the repository has no reproducible bootstrap implementation or output. |
+| Grad-CAM localises NT / nasal bone with 85.7% accuracy | Not reproducible from the supplied files: no expert landmark annotations or IoU calculation are included, the notebook logs failures for all four examples, and the supplied heatmap figure is blank. |
+| LIME is consistent on 87% of DS images | Not reproducible from the supplied files; there is an example figure but no per-image consistency definition, calculation, or output. |
+| SHAP: thalami_height and it_height are most discriminative | The paper reports this for v1; the v2 SHAP figures rank other features. Both concern the clinical branch trained on synthetic DS rows, so they explain the constructed labels, not observed DS biology. |
+| Clinical DS data come from annotations and SMOTE | **Incorrect for the supplied notebook.** All source workbook cases are Healthy; DS rows are generated synthetically before splitting. SMOTE is a no-op on the already balanced v2 training data. |
+| The three modalities establish multimodal evidence for patients | **Not established.** The notebook creates class-matched pseudo-pairs from unrelated sources, not patient-level combinations. |
 
 <a id="structure"></a>
 
