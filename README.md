@@ -1,13 +1,12 @@
 <div align="center">
 
-<img src="Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/assets/banner.png" alt="Deep-DS: multimodal explainable deep learning for Down syndrome screening" width="100%">
+<img src="Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/assets/banner.png" alt="Deep-DS: A Multimodal Explainable Deep Learning Framework for Down Syndrome Screening Using Facial, Ultrasound, and Clinical Data" width="100%">
 
 <br>
 
-# Deep-DS
+# Deep-DS: A Multimodal Explainable Deep Learning Framework for Down Syndrome Screening Using Facial, Ultrasound, and Clinical Data
 
-### A multimodal, explainable deep-learning pipeline for Down syndrome screening
-**face images · prenatal ultrasound · clinical features · capsule-network fusion · SHAP / LIME / Grad-CAM**
+**Frontal facial images · prenatal ultrasound · 36-dimensional clinical features · Capsule Network fusion · Grad-CAM / SHAP / LIME**
 
 <br>
 
