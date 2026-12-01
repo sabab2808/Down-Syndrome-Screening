@@ -79,7 +79,7 @@ flowchart TB
     style FU fill:#e0f2f1,stroke:#00796b,color:#111
 ```
 
-<details>
+<details open>
 <summary><b>🖼️ Methodology figure (updated)</b></summary>
 <p align="center"><img src="figures/00_methodology_updated.png" width="95%" alt="Methodology"></p>
 <sub><i>Illustrative schematic: its heatmap thumbnails are not model outputs (the notebook applies Grad-CAM to the ultrasound branch only). Actual XAI outputs are in the <a href="#xai">Explainability</a> section.</i></sub>
