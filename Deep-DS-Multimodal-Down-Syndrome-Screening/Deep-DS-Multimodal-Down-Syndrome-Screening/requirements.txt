@@ -1,0 +1,14 @@
+# Versions below are those printed in the notebook run (TF 2.19.0 on Kaggle, 2x Tesla T4)
+tensorflow==2.19.0
+numpy
+pandas
+openpyxl
+scikit-learn
+imbalanced-learn
+opencv-python-headless
+scikit-image
+matplotlib
+seaborn
+pillow
+shap
+lime

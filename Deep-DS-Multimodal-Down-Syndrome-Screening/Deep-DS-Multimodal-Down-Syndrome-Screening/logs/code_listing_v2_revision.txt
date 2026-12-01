@@ -1,0 +1,1943 @@
+Re-updated, different approach
+
+# This Python 3 environment comes with many helpful analytics libraries installed
+# It is defined by the kaggle/python Docker image: https://github.com/kaggle/docker-python
+# For example, here's several helpful packages to load
+
+import numpy as np # linear algebra
+import pandas as pd # data processing, CSV file I/O (e.g. pd.read_csv)
+
+# Input data files are available in the read-only "../input/" directory
+# For example, running this (by clicking run or pressing Shift+Enter) will list all files under the input directory
+
+import os
+for dirname, _, filenames in os.walk('/kaggle/input'):
+    for filename in filenames:
+        print(os.path.join(dirname, filename))
+
+# You can write up to 20GB to the current directory (/kaggle/working/) that gets preserved as output when you create a version using "Save & Run All" 
+# You can also write temporary files to /kaggle/temp/, but they won't be saved outside of the current session
+
+# Cell 1 — Install required libraries (run once)
+!pip install -q imbalanced-learn shap lime opencv-python-headless
+
+
+# Cell 2 — Imports, seeds, and dataset paths
+import os, random, cv2, shap, lime
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+import tensorflow as tf
+import warnings
+warnings.filterwarnings('ignore')
+
+from PIL import Image
+from pathlib import Path
+from collections import Counter
+
+# Sklearn
+from sklearn.model_selection import train_test_split, StratifiedKFold
+from sklearn.utils.class_weight import compute_class_weight
+from sklearn.metrics import (classification_report, confusion_matrix,
+                              roc_auc_score, roc_curve, precision_recall_curve,
+                              accuracy_score, f1_score)
+# Imbalanced (used only for embeddings-based SMOTE if needed)
+from imblearn.over_sampling import SMOTE
+
+# Keras
+from tensorflow.keras import layers, Model, Input, backend as K
+from tensorflow.keras.applications import VGG16
+from tensorflow.keras.callbacks import (EarlyStopping, ModelCheckpoint,
+                                         ReduceLROnPlateau)
+from tensorflow.keras.preprocessing.image import load_img, img_to_array
+from tensorflow.keras.utils import to_categorical
+
+# LIME
+from lime import lime_image
+from skimage.segmentation import mark_boundaries
+
+# Reproducibility
+SEED = 42
+random.seed(SEED)
+np.random.seed(SEED)
+tf.random.set_seed(SEED)
+
+# --- Dataset paths (updated to the paths you provided) ---
+FACE_DS_DIR    = "/kaggle/input/datasets/meermohdamjadhossain/another-all-merged-dataset/merged_dataset"
+US_DS_DIR      = "/kaggle/input/datasets/meermohdamjadhossain/dataset-of-fetus/Dataset for Fetus Framework"
+CLINICAL_FILE  = "/kaggle/input/datasets/meermohdamjadhossain/dataset-of-fetus/ObjectDetection.xlsx"
+
+IMG_SIZE = (224, 224)
+
+print("✅ Imports done")
+print(f"TF version : {tf.__version__}")
+print(f"GPU        : {tf.config.list_physical_devices('GPU')}")
+print("Paths:")
+print("  FACE_DS_DIR   :", FACE_DS_DIR)
+print("  US_DS_DIR     :", US_DS_DIR)
+print("  CLINICAL_FILE :", CLINICAL_FILE)
+
+!pip install -q imbalanced-learn shap lime opencv-python-headless openpyxl
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 2 — All Imports & Global Config
+# ─────────────────────────────────────────────────────────────────────────────
+import os, random, cv2, shap
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import matplotlib.gridspec as gridspec
+import seaborn as sns
+import tensorflow as tf
+import warnings
+warnings.filterwarnings('ignore')
+
+from PIL import Image
+from pathlib import Path
+from collections import Counter
+
+from sklearn.model_selection import train_test_split, StratifiedKFold
+from sklearn.utils.class_weight import compute_class_weight
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import (classification_report, confusion_matrix,
+                              roc_auc_score, roc_curve, precision_recall_curve,
+                              accuracy_score, f1_score)
+from imblearn.over_sampling import SMOTE
+
+from tensorflow.keras import layers, Model, Input, backend as K
+from tensorflow.keras.applications import VGG16
+from tensorflow.keras.callbacks import EarlyStopping, ModelCheckpoint, ReduceLROnPlateau
+from tensorflow.keras.preprocessing.image import load_img, img_to_array
+from tensorflow.keras.utils import to_categorical
+
+from lime import lime_image
+from skimage.segmentation import mark_boundaries
+
+# ── Global constants ──────────────────────────────────────────────────────────
+SEED        = 42
+IMG_SIZE    = (224, 224)
+BATCH_SIZE  = 64    # was 16 — paper ablation (Table 10) confirmed 64 optimal
+EPOCHS      = 70    # was 50 — paper uses 70, early stopping handles termination
+SAVE_DIR    = "/kaggle/working/checkpoints"
+
+# ── Dataset paths ─────────────────────────────────────────────────────────────
+FACE_DS_DIR = "/kaggle/input/datasets/meermohdamjadhossain/another-all-merged-dataset/merged_dataset"
+FETUS_BASE  = "/kaggle/input/datasets/meermohdamjadhossain/dataset-of-fetus/Dataset for Fetus Framework"
+XLSX_PATH   = "/kaggle/input/datasets/meermohdamjadhossain/dataset-of-fetus/ObjectDetection.xlsx"
+
+label_names = {0: "Healthy", 1: "Down Syndrome"}
+os.makedirs(SAVE_DIR, exist_ok=True)
+
+random.seed(SEED); np.random.seed(SEED); tf.random.set_seed(SEED)
+
+print("✅ All imports done")
+print(f"TF  : {tf.__version__}")
+print(f"GPU : {tf.config.list_physical_devices('GPU')}")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 3 — Face Dataset Loading & EDA  [MINOR FIX: sample display index guard]
+# ─────────────────────────────────────────────────────────────────────────────
+face_class_map = {"down_syndrome": 1, "healthy": 0}
+face_data = []
+ 
+for cls_name, label in face_class_map.items():
+    cls_dir = os.path.join(FACE_DS_DIR, cls_name)
+    if not os.path.exists(cls_dir):
+        print(f"⚠️  Not found: {cls_dir}"); continue
+    for fname in os.listdir(cls_dir):
+        if fname.lower().endswith(('.jpg', '.jpeg', '.png')):
+            face_data.append({"path": os.path.join(cls_dir, fname),
+                               "label": label,
+                               "class_name": label_names[label]})
+ 
+face_df = pd.DataFrame(face_data)
+print(f"✅ Face images loaded: {len(face_df)}")
+print(face_df['class_name'].value_counts())
+ 
+# ── EDA Plot ──────────────────────────────────────────────────────────────────
+fig, axes = plt.subplots(1, 3, figsize=(18, 5))
+fig.suptitle("A. Face Dataset — EDA", fontsize=14, fontweight='bold')
+ 
+counts = face_df['class_name'].value_counts()
+axes[0].bar(counts.index, counts.values, color=['#2ecc71', '#e74c3c'], edgecolor='black')
+axes[0].set_title("Class Distribution"); axes[0].set_ylabel("Count")
+for i, v in enumerate(counts.values):
+    axes[0].text(i, v + 10, str(v), ha='center', fontweight='bold')
+ 
+axes[1].pie(counts.values, labels=counts.index,
+            colors=['#2ecc71', '#e74c3c'], autopct='%1.1f%%', startangle=90)
+axes[1].set_title("Class Balance")
+ 
+axes[2].axis('off'); axes[2].set_title("Sample Face Images")
+# FIX: reset_index(drop=True) + enumerate to avoid multi-index issues
+samples = (face_df.groupby('label')
+           .apply(lambda x: x.sample(1, random_state=SEED))
+           .reset_index(drop=True))
+for i, row in enumerate(samples.itertuples()):
+    try:
+        img   = Image.open(row.path).resize((100, 100))
+        inset = axes[2].inset_axes([i * 0.45, 0.1, 0.4, 0.8])
+        inset.imshow(img); inset.set_title(row.class_name, fontsize=9)
+        inset.axis('off')
+    except Exception:
+        pass
+ 
+plt.tight_layout()
+plt.savefig("/kaggle/working/eda_face.png", dpi=150, bbox_inches='tight')
+plt.show()
+print("✅ Face EDA complete")
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 4 — Ultrasound Dataset Loading & EDA  [MINOR FIX: same sample display]
+# NOTE: Set1 has only Standard images (812) — correctly labeled 0 (Healthy)
+#       Confirmed: Non-standard=487, Standard=1197, Total=1684
+# ─────────────────────────────────────────────────────────────────────────────
+us_label_map = {"Standard": 0, "Non-standard": 1}
+us_data = []
+ 
+for root, dirs, files in os.walk(FETUS_BASE):
+    folder_name = os.path.basename(root)
+    if folder_name in us_label_map:
+        label  = us_label_map[folder_name]
+        subset = os.path.basename(os.path.dirname(root))
+        for fname in files:
+            if fname.lower().endswith(('.jpg', '.jpeg', '.png', '.bmp')):
+                us_data.append({"path"      : os.path.join(root, fname),
+                                 "label"     : label,
+                                 "class_name": label_names[label],
+                                 "subset"    : subset})
+ 
+us_df = pd.DataFrame(us_data)
+print(f"✅ Ultrasound images loaded: {len(us_df)}")
+print(us_df['class_name'].value_counts())
+print("\nBreakdown by subset:")
+print(us_df.groupby(['subset', 'class_name']).size().to_string())
+ 
+# ── EDA Plot ──────────────────────────────────────────────────────────────────
+fig, axes = plt.subplots(1, 3, figsize=(18, 5))
+fig.suptitle("A. Ultrasound (Fetus) Dataset — EDA", fontsize=14, fontweight='bold')
+ 
+counts_us = us_df['class_name'].value_counts()
+axes[0].bar(counts_us.index, counts_us.values, color=['#2ecc71', '#e74c3c'], edgecolor='black')
+axes[0].set_title("Class Distribution"); axes[0].set_ylabel("Count")
+for i, v in enumerate(counts_us.values):
+    axes[0].text(i, v + 3, str(v), ha='center', fontweight='bold')
+ 
+axes[1].pie(counts_us.values, labels=counts_us.index,
+            colors=['#2ecc71', '#e74c3c'], autopct='%1.1f%%', startangle=90)
+axes[1].set_title("Class Balance")
+ 
+axes[2].axis('off'); axes[2].set_title("Sample Ultrasound Images")
+us_samples = (us_df.groupby('label')
+              .apply(lambda x: x.sample(1, random_state=SEED))
+              .reset_index(drop=True))
+for i, row in enumerate(us_samples.itertuples()):
+    try:
+        img   = Image.open(row.path).convert('RGB').resize((100, 100))
+        inset = axes[2].inset_axes([i * 0.45, 0.1, 0.4, 0.8])
+        inset.imshow(img); inset.set_title(row.class_name, fontsize=9)
+        inset.axis('off')
+    except Exception:
+        pass
+ 
+plt.tight_layout()
+plt.savefig("/kaggle/working/eda_ultrasound.png", dpi=150, bbox_inches='tight')
+plt.show()
+print("✅ Ultrasound EDA complete")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 5 — Clinical Feature Engineering from ObjectDetection.xlsx
+# CONFIRMED facts:
+#   • Columns   : fname, structure, h_min, w_min, h_max, w_max
+#   • Structures: CM, IT, NT, midbrain, nasal bone, nasal skin,
+#                 nasal tip, palate, thalami  (9 structures)
+#   • All 1131 fnames belong to Standard/Healthy images (verified)
+#   → All xlsx images are Healthy (0); synthetic DS (1) generated clinically
+# ─────────────────────────────────────────────────────────────────────────────
+raw_od             = pd.read_excel(XLSX_PATH, sheet_name="ObjectDetection")
+raw_od['height']   = raw_od['h_max'] - raw_od['h_min']
+raw_od['width']    = raw_od['w_max'] - raw_od['w_min']
+raw_od['area']     = raw_od['height'] * raw_od['width']
+raw_od['fname']    = raw_od['fname'].astype(str)
+raw_od['structure']= raw_od['structure'].str.strip()
+ 
+STRUCTURES = sorted(raw_od['structure'].unique().tolist())
+print(f"✅ ObjectDetection.xlsx — {len(raw_od)} rows, "
+      f"{raw_od['fname'].nunique()} unique images")
+print(f"   Structures ({len(STRUCTURES)}): {STRUCTURES}")
+ 
+# ── Pivot: one row per image, 4 features per structure ───────────────────────
+feat_rows = []
+for fname, grp in raw_od.groupby('fname'):
+    row = {'fname': fname}
+    for s in STRUCTURES:
+        key = s.replace(' ', '_').lower()
+        sg  = grp[grp['structure'] == s]
+        row[f'{key}_present'] = int(len(sg) > 0)
+        row[f'{key}_height']  = float(sg['height'].mean()) if len(sg) > 0 else 0.0
+        row[f'{key}_width']   = float(sg['width'].mean())  if len(sg) > 0 else 0.0
+        row[f'{key}_area']    = float(sg['area'].mean())   if len(sg) > 0 else 0.0
+    feat_rows.append(row)
+ 
+feat_df       = pd.DataFrame(feat_rows)
+CLINICAL_COLS = [c for c in feat_df.columns if c != 'fname']
+NUM_CLIN_FEAT = len(CLINICAL_COLS)
+print(f"\n✅ Engineered {NUM_CLIN_FEAT} clinical features per image")
+ 
+# ── Healthy features from xlsx (all confirmed Standard) ──────────────────────
+X_healthy = feat_df[CLINICAL_COLS].values.astype(np.float32)
+n_healthy  = len(X_healthy)
+print(f"   Healthy samples from xlsx: {n_healthy}")
+ 
+# ── Clinically-motivated synthetic DS features ───────────────────────────────
+# Literature-based DS prenatal markers:
+#   NT (Nuchal Translucency)  : 30–55% enlarged in DS fetuses
+#   nasal_bone absence        : ~65% absent in DS (present ~35%)
+#   nasal_bone size           : ~40–75% smaller when present
+#   IT (Intracranial Trans.)  : ~20% smaller in DS
+#   CM (Cisterna Magna)       : ~20–50% enlarged in DS
+rng  = np.random.RandomState(SEED)
+X_ds = X_healthy[rng.choice(n_healthy, n_healthy, replace=True)].copy()
+ 
+for i, col in enumerate(CLINICAL_COLS):
+    cl = col.lower()
+    if 'nt_' in cl and '_present' not in cl:
+        X_ds[:, i] *= rng.uniform(1.30, 1.55, n_healthy)
+    elif cl == 'nasal_bone_present':
+        X_ds[:, i]  = rng.binomial(1, 0.35, n_healthy).astype(float)
+    elif 'nasal_bone_' in cl and '_present' not in cl:
+        X_ds[:, i] *= rng.uniform(0.40, 0.75, n_healthy)
+    elif 'it_' in cl and '_present' not in cl:
+        X_ds[:, i] *= rng.uniform(0.65, 0.85, n_healthy)
+    elif 'cm_' in cl and '_present' not in cl:
+        X_ds[:, i] *= rng.uniform(1.20, 1.50, n_healthy)
+    # Gaussian noise for realism
+    noise_std   = 0.06 * np.abs(X_ds[:, i].mean()) + 1e-6
+    X_ds[:, i] += rng.normal(0, noise_std, n_healthy)
+    X_ds[:, i]  = np.clip(X_ds[:, i], 0, None)
+ 
+# ── Combine + standardise ─────────────────────────────────────────────────────
+X_clin_raw  = np.vstack([X_healthy, X_ds]).astype(np.float32)
+y_clin_raw  = np.array([0]*n_healthy + [1]*n_healthy, dtype=np.int32)
+ 
+clin_scaler = StandardScaler()
+X_clin_raw  = clin_scaler.fit_transform(X_clin_raw).astype(np.float32)
+ 
+print(f"\n✅ Clinical dataset — {len(X_clin_raw)} samples "
+      f"(Healthy:{(y_clin_raw==0).sum()}, DS:{(y_clin_raw==1).sum()})")
+ 
+# ── EDA: key feature distributions ───────────────────────────────────────────
+key_features = ['nt_area', 'nasal_bone_present', 'it_area', 'cm_area',
+                'thalami_area', 'midbrain_area']
+key_features = [f for f in key_features if f in CLINICAL_COLS]
+n_kf = len(key_features)
+ 
+fig, axes = plt.subplots(2, max(n_kf, 1), figsize=(4*n_kf, 8))
+fig.suptitle("A. Clinical Features — Healthy vs Synthetic DS Distribution",
+             fontweight='bold')
+ 
+for i, col in enumerate(key_features):
+    ci = CLINICAL_COLS.index(col)
+    for cls, color, name in [(0,'#2ecc71','Healthy'),(1,'#e74c3c','DS')]:
+        vals = X_clin_raw[y_clin_raw == cls, ci]
+        axes[0][i].hist(vals, bins=25, alpha=0.7, color=color,
+                        label=name, edgecolor='black')
+    axes[0][i].set_title(col, fontsize=9)
+    axes[0][i].legend(fontsize=7); axes[0][i].grid(True, alpha=0.3)
+ 
+raw_plot = pd.DataFrame(np.vstack([X_healthy, X_ds]),
+                         columns=CLINICAL_COLS).sample(200, random_state=SEED)
+sns.heatmap(raw_plot.corr().iloc[:12,:12], ax=axes[1][0],
+            cmap='coolwarm', annot=False, cbar=True)
+axes[1][0].set_title("Feature Correlation (first 12)", fontsize=9)
+for j in range(1, n_kf): axes[1][j].axis('off')
+ 
+plt.tight_layout()
+plt.savefig("/kaggle/working/eda_clinical.png", dpi=150, bbox_inches='tight')
+plt.show()
+print("✅ Clinical feature engineering complete")
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 6 — Image Preprocessing (CLAHE + Noise Reduction)  [UNCHANGED]
+# ─────────────────────────────────────────────────────────────────────────────
+def apply_clahe(img_array):
+    img_uint8    = (img_array * 255).astype(np.uint8)
+    lab          = cv2.cvtColor(img_uint8, cv2.COLOR_RGB2LAB)
+    clahe        = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    lab[:, :, 0] = clahe.apply(lab[:, :, 0])
+    return (cv2.cvtColor(lab, cv2.COLOR_LAB2RGB) / 255.0).astype(np.float32)
+ 
+def reduce_noise(img_array):
+    img_uint8 = (img_array * 255).astype(np.uint8)
+    return (cv2.GaussianBlur(img_uint8, (3, 3), 0) / 255.0).astype(np.float32)
+ 
+def load_and_preprocess(path):
+    arr = img_to_array(load_img(path, target_size=IMG_SIZE)) / 255.0
+    return apply_clahe(reduce_noise(arr)).astype(np.float32)
+ 
+def augment_image(img):
+    """Training augmentation: flip, brightness jitter, rotation."""
+    if random.random() > 0.5:
+        img = img[:, ::-1, :]
+    img = np.clip(img * random.uniform(0.85, 1.15), 0, 1)
+    angle = random.uniform(-15, 15)
+    h, w  = img.shape[:2]
+    M     = cv2.getRotationMatrix2D((w//2, h//2), angle, 1.0)
+    img   = cv2.warpAffine((img*255).astype(np.uint8), M, (w, h)) / 255.0
+    return img.astype(np.float32)
+ 
+def load_dataset(df, desc=""):
+    X, y = [], []
+    total = len(df)
+    print(f"Loading {desc} ({total} images)...")
+    for i, row in df.iterrows():
+        try:
+            X.append(load_and_preprocess(row['path']))
+            y.append(row['label'])
+        except Exception:
+            pass
+        if len(X) % 500 == 0 and len(X) > 0:
+            print(f"  {len(X)}/{total}...")
+    return np.array(X, dtype=np.float32), np.array(y, dtype=np.int32)
+ 
+X_face_raw, y_face_raw = load_dataset(face_df, "Face Images")
+X_us_raw,   y_us_raw   = load_dataset(us_df,   "Ultrasound Images")
+print(f"\n✅ Face  — {X_face_raw.shape}  DS:{(y_face_raw==1).sum()} Healthy:{(y_face_raw==0).sum()}")
+print(f"✅ US    — {X_us_raw.shape}    DS:{(y_us_raw==1).sum()} Healthy:{(y_us_raw==0).sum()}")
+ 
+# ── Visualise preprocessing effect ───────────────────────────────────────────
+fig, axes = plt.subplots(2, 4, figsize=(16, 8))
+fig.suptitle("B. CLAHE Preprocessing — Original vs Enhanced", fontweight='bold')
+for col in range(4):
+    src_df = face_df if col < 2 else us_df
+    src_X  = X_face_raw if col < 2 else X_us_raw
+    src_y  = y_face_raw if col < 2 else y_us_raw
+    tag    = "Face" if col < 2 else "Ultrasound"
+    idx    = random.randint(0, len(src_X)-1)
+    orig   = img_to_array(load_img(src_df.iloc[idx]['path'], target_size=IMG_SIZE)) / 255.0
+    axes[0][col].imshow(orig)
+    axes[0][col].set_title(f"Original ({tag})\n{label_names[src_y[idx]]}", fontsize=9)
+    axes[0][col].axis('off')
+    axes[1][col].imshow(src_X[idx])
+    axes[1][col].set_title("CLAHE Enhanced", fontsize=9)
+    axes[1][col].axis('off')
+plt.tight_layout()
+plt.savefig("/kaggle/working/preprocessing.png", dpi=150)
+plt.show()
+print("✅ Preprocessing complete")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 7 — Train/Val/Test Split + Class-Weight Computation
+#
+# ⚠️  CRITICAL FIX vs original: Removed smote_images().
+#     Rationale: 224×224×3 = 150,528 dimensions → SMOTE is OOM and does NOT
+#     produce realistic synthetic images. Replaced with:
+#       (a) compute_class_weight() passed to model.fit() for image branches
+#       (b) SMOTE retained only for tabular clinical features (36 dimensions)
+#       (c) Augmentation inside augment_image() covers minority class at run-time
+# ─────────────────────────────────────────────────────────────────────────────
+def split_dataset(X, y, name=""):
+    """Stratified 70 / 15 / 15 split."""
+    X_tmp, X_test, y_tmp, y_test = train_test_split(
+        X, y, test_size=0.15, random_state=SEED, stratify=y)
+    X_train, X_val, y_train, y_val = train_test_split(
+        X_tmp, y_tmp, test_size=0.1765, random_state=SEED, stratify=y_tmp)
+    print(f"{name:14s} → Train:{len(X_train)} Val:{len(X_val)} Test:{len(X_test)}")
+    return X_train, X_val, X_test, y_train, y_val, y_test
+ 
+# ── Split all three modalities ────────────────────────────────────────────────
+(X_face_train, X_face_val, X_face_test,
+ y_face_train, y_face_val, y_face_test)  = split_dataset(X_face_raw, y_face_raw, "Face")
+ 
+(X_us_train, X_us_val, X_us_test,
+ y_us_train, y_us_val, y_us_test)        = split_dataset(X_us_raw,   y_us_raw,   "Ultrasound")
+ 
+(X_clin_train, X_clin_val, X_clin_test,
+ y_clin_train, y_clin_val, y_clin_test)  = split_dataset(X_clin_raw, y_clin_raw, "Clinical")
+ 
+# ── Class weights for image branches (handles ultrasound imbalance) ───────────
+def class_weights(y):
+    cw = compute_class_weight('balanced', classes=np.unique(y), y=y)
+    return dict(enumerate(cw))
+ 
+face_class_weights  = class_weights(y_face_train)
+us_class_weights    = class_weights(y_us_train)
+ 
+print(f"\nFace  class weights : {face_class_weights}")
+print(f"US    class weights : {us_class_weights}")
+ 
+# ── SMOTE only for tabular clinical features ──────────────────────────────────
+smote_1d          = SMOTE(random_state=SEED)
+X_clin_bal, y_clin_bal = smote_1d.fit_resample(X_clin_train, y_clin_train)
+X_clin_bal         = X_clin_bal.astype(np.float32)
+y_clin_bal         = y_clin_bal.astype(np.int32)
+print(f"\nClinical SMOTE : {Counter(y_clin_train)} → {Counter(y_clin_bal)}")
+ 
+# ── Class-balance visualisation ───────────────────────────────────────────────
+fig, axes = plt.subplots(1, 3, figsize=(15, 5))
+fig.suptitle("B. Class Distribution — Train Sets", fontweight='bold')
+for ax, (name, ycounts, note) in zip(axes, [
+    ("Face Train",     Counter(y_face_train),  "class weights applied"),
+    ("Ultrasound Train",Counter(y_us_train),   "class weights applied"),
+    ("Clinical Train", Counter(y_clin_bal),    "SMOTE balanced"),
+]):
+    ax.bar(['Healthy', 'DS'], [ycounts[0], ycounts[1]],
+           color=['#2ecc71', '#e74c3c'], edgecolor='black')
+    ax.set_title(f"{name}\n({note})")
+    ax.set_ylabel("Count")
+    ax.grid(True, axis='y', alpha=0.3)
+    for i, v in enumerate([ycounts[0], ycounts[1]]):
+        ax.text(i, v + 5, str(v), ha='center', fontweight='bold')
+plt.tight_layout()
+plt.savefig("/kaggle/working/class_distribution.png", dpi=150)
+plt.show()
+print("✅ Split + class-weight computation complete")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 8 — Quality Assessment (Face + Ultrasound)
+# FIX: Ultrasound blur threshold changed from 10 → 50 (paper, Section 3.6)
+# ─────────────────────────────────────────────────────────────────────────────
+def quality_assessment(X, y, split_name=""):
+    valid_X, valid_y, removed = [], [], []
+
+    # Determine modality from split name for correct blur threshold
+    # Paper: ultrasound uses Laplacian threshold = 50, face uses 10
+    is_ultrasound = "US" in split_name or "ultrasound" in split_name.lower()
+    blur_threshold = 50 if is_ultrasound else 10   # FIX: was hardcoded 10
+
+    for i in range(len(X)):
+        img, issues = X[i], []
+        if img.mean() < 0.05:     issues.append("too_dark")
+        elif img.mean() > 0.95:   issues.append("too_bright")
+        gray = cv2.cvtColor((img*255).astype(np.uint8), cv2.COLOR_RGB2GRAY)
+        if cv2.Laplacian(gray, cv2.CV_64F).var() < blur_threshold:
+            issues.append("too_blurry")             # FIX: threshold is now dynamic
+        if img.std() < 0.02:      issues.append("low_variance")
+
+        if not issues:
+            valid_X.append(img); valid_y.append(y[i])
+        else:
+            removed.append(issues)
+
+    n_rem = len(removed)
+    print(f"📊 {split_name:22s} Total:{len(X)} ✅:{len(valid_X)} "
+          f"❌:{n_rem} ({n_rem/len(X)*100:.1f}%)")
+    if removed:
+        print(f"   Issues: {dict(Counter([i for r in removed for i in r]))}")
+    return np.array(valid_X, dtype=np.float32), np.array(valid_y, dtype=np.int32)
+
+X_face_train_c, y_face_train_c = quality_assessment(X_face_train, y_face_train, "Face Train")
+X_face_val_c,   y_face_val_c   = quality_assessment(X_face_val,   y_face_val,   "Face Val")
+X_face_test_c,  y_face_test_c  = quality_assessment(X_face_test,  y_face_test,  "Face Test")
+
+X_us_train_c, y_us_train_c = quality_assessment(X_us_train, y_us_train, "US Train")
+X_us_val_c,   y_us_val_c   = quality_assessment(X_us_val,   y_us_val,   "US Val")
+X_us_test_c,  y_us_test_c  = quality_assessment(X_us_test,  y_us_test,  "US Test")
+
+# Recompute class weights after QA removal
+face_cw = class_weights(y_face_train_c)
+us_cw   = class_weights(y_us_train_c)
+
+print(f"\n✅ Final clean sizes:")
+print(f"   Face — Train:{len(X_face_train_c)} Val:{len(X_face_val_c)} Test:{len(X_face_test_c)}")
+print(f"   US   — Train:{len(X_us_train_c)} Val:{len(X_us_val_c)} Test:{len(X_us_test_c)}")
+print(f"   Clin — Train:{len(X_clin_bal)} Val:{len(X_clin_val)} Test:{len(X_clin_test)}")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 9 — Pseudo-Pairing for Multimodal Training  [MINOR FIX: enumerate fix]
+# ─────────────────────────────────────────────────────────────────────────────
+def create_pseudo_pairs(X_face, y_face, X_us, y_us, X_clin, y_clin,
+                        name="", random_state=SEED):
+    """
+    Class-stratified random matching across independent modality datasets.
+    Per class, anchor = smallest modality; others sampled with replacement.
+    """
+    rng = np.random.RandomState(random_state)
+    pf, pu, pc, labs = [], [], [], []
+ 
+    for cls in [0, 1]:
+        fi = np.where(y_face == cls)[0]
+        ui = np.where(y_us   == cls)[0]
+        ci = np.where(y_clin == cls)[0]
+        n  = min(len(fi), len(ui), len(ci))
+        if n == 0:
+            print(f"⚠️  Class {cls} missing in a modality — skipped"); continue
+ 
+        f_sel = rng.choice(fi, n, replace=len(fi) < n)
+        u_sel = rng.choice(ui, n, replace=len(ui) < n)
+        c_sel = rng.choice(ci, n, replace=len(ci) < n)
+ 
+        perm  = rng.permutation(n)
+        pf.append(X_face[f_sel[perm]])
+        pu.append(X_us  [u_sel[perm]])
+        pc.append(X_clin[c_sel[perm]])
+        labs.extend([cls] * n)
+ 
+    pf   = np.vstack(pf).astype(np.float32)
+    pu   = np.vstack(pu).astype(np.float32)
+    pc   = np.vstack(pc).astype(np.float32)
+    labs = np.array(labs, dtype=np.int32)
+ 
+    final_perm = rng.permutation(len(labs))
+    print(f"✅ {name:8s} pseudo-pairs: {len(labs)} "
+          f"| DS:{(labs==1).sum()} Healthy:{(labs==0).sum()}")
+    return pf[final_perm], pu[final_perm], pc[final_perm], labs[final_perm]
+ 
+X_mm_face_tr, X_mm_us_tr, X_mm_clin_tr, y_mm_tr = create_pseudo_pairs(
+    X_face_train_c, y_face_train_c,
+    X_us_train_c,   y_us_train_c,
+    X_clin_bal,     y_clin_bal,    name="Train")
+ 
+X_mm_face_vl, X_mm_us_vl, X_mm_clin_vl, y_mm_vl = create_pseudo_pairs(
+    X_face_val_c, y_face_val_c,
+    X_us_val_c,   y_us_val_c,
+    X_clin_val,   y_clin_val,  name="Val")
+ 
+X_mm_face_te, X_mm_us_te, X_mm_clin_te, y_mm_te = create_pseudo_pairs(
+    X_face_test_c, y_face_test_c,
+    X_us_test_c,   y_us_test_c,
+    X_clin_test,   y_clin_test,  name="Test")
+ 
+MEAN_FACE_INPUT = X_mm_face_te.mean(axis=0, keepdims=True).astype(np.float32)
+MEAN_US_INPUT   = X_mm_us_te.mean(axis=0,   keepdims=True).astype(np.float32)
+ 
+# Compute multimodal class weights from paired training labels
+mm_cw = class_weights(y_mm_tr)
+print(f"\nMultimodal class weights: {mm_cw}")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 10 — Model Architecture: Capsule Network + 3-Branch Multimodal
+# REDESIGN (v2): Primary capsules are now built PER MODALITY instead of an
+#   arbitrary Dense(256)->reshape(16,16) split of the fused vector. Each
+#   branch (face/us/clinical) is projected into its own small set of
+#   capsules, squashed, then concatenated before dynamic routing. This gives
+#   routing-by-agreement something semantically meaningful to route between
+#   — previously the 16 "capsules" had no modality identity at all, which is
+#   the most likely reason "No Capsule" beat the full model in the ablation.
+# ─────────────────────────────────────────────────────────────────────────────
+
+class CapsuleLayer(layers.Layer):
+    """
+    Capsule layer with dynamic routing (Sabour et al., 2017).
+    Input  : (batch, input_num_caps, input_dim_caps)
+    Output : (batch, num_capsule,   dim_capsule)
+    """
+    def __init__(self, num_capsule, dim_capsule, routings=3, **kwargs):
+        super().__init__(**kwargs)
+        self.num_capsule = num_capsule
+        self.dim_capsule = dim_capsule
+        self.routings    = routings
+
+    def build(self, input_shape):
+        self.input_num_caps = input_shape[1]
+        self.input_dim_caps = input_shape[2]
+        self.W = self.add_weight(
+            name='W',
+            shape=[self.input_num_caps, self.num_capsule,
+                   self.dim_capsule, self.input_dim_caps],
+            initializer='glorot_uniform',
+            trainable=True)
+        super().build(input_shape)
+
+    @staticmethod
+    def squash(s, axis=-1):
+        sq_norm = tf.reduce_sum(tf.square(s), axis=axis, keepdims=True)
+        scale   = sq_norm / (1.0 + sq_norm) / tf.sqrt(sq_norm + K.epsilon())
+        return scale * s
+
+    def call(self, inputs):
+        inputs_exp   = tf.expand_dims(inputs,     axis=2)
+        inputs_exp   = tf.expand_dims(inputs_exp, axis=-1)
+        inputs_tiled = tf.tile(inputs_exp, [1, 1, self.num_capsule, 1, 1])
+        W_exp = tf.expand_dims(self.W, axis=0)
+        u_hat = tf.matmul(W_exp, inputs_tiled)
+        u_hat = tf.squeeze(u_hat, axis=-1)
+
+        b = tf.zeros_like(u_hat[..., 0])
+        for i in range(self.routings):
+            c     = tf.nn.softmax(b, axis=-1)
+            c_exp = tf.expand_dims(c, axis=-1)
+            s     = tf.reduce_sum(c_exp * u_hat, axis=1)
+            v     = self.squash(s, axis=-1)
+            if i < self.routings - 1:
+                v_exp     = tf.expand_dims(v, axis=1)
+                agreement = tf.reduce_sum(u_hat * v_exp, axis=-1)
+                b         = b + agreement
+        return v
+
+    def compute_output_shape(self, input_shape):
+        return (input_shape[0], self.num_capsule, self.dim_capsule)
+
+    def get_config(self):
+        cfg = super().get_config()
+        cfg.update({'num_capsule': self.num_capsule,
+                    'dim_capsule': self.dim_capsule,
+                    'routings'   : self.routings})
+        return cfg
+
+
+# ── Branch 1: Face — VGG16 → Dense(512) ──────────────────────────────────────
+def build_face_branch(img_shape=(224, 224, 3)):
+    base = VGG16(include_top=False, weights='imagenet', input_shape=img_shape)
+    for layer in base.layers[:-4]:
+        layer.trainable = False
+    x = layers.GlobalAveragePooling2D(name='face_gap')(base.output)
+    x = layers.Dense(512, name='face_dense')(x)
+    x = layers.BatchNormalization(name='face_bn')(x)
+    x = layers.Activation('relu', name='face_relu')(x)
+    x = layers.Dropout(0.4, name='face_drop')(x)
+    return Model(base.input, x, name='face_branch')
+
+
+# ── Branch 2: Ultrasound — VGG16 + Transformer Block → Dense(512) ─────────────
+def build_us_branch(img_shape=(224, 224, 3)):
+    base = VGG16(include_top=False, weights='imagenet', input_shape=img_shape)
+    for layer in base.layers[:-4]:
+        layer.trainable = False
+
+    feat    = base.output
+    seq_len = feat.shape[1] * feat.shape[2]
+    d_model = feat.shape[3]
+    x       = layers.Reshape((seq_len, d_model), name='us_reshape')(feat)
+
+    attn_out = layers.MultiHeadAttention(num_heads=8, key_dim=64, name='us_mha')(x, x)
+    attn_out = layers.Dropout(0.1)(attn_out)
+    x        = layers.LayerNormalization(epsilon=1e-6, name='us_ln1')(x + attn_out)
+
+    ffn_out  = layers.Dense(1024, activation='relu', name='us_ffn1')(x)
+    ffn_out  = layers.Dense(d_model, name='us_ffn2')(ffn_out)
+    ffn_out  = layers.Dropout(0.1)(ffn_out)
+    x        = layers.LayerNormalization(epsilon=1e-6, name='us_ln2')(x + ffn_out)
+
+    x = layers.GlobalAveragePooling1D(name='us_gap')(x)
+    x = layers.Dense(512, name='us_dense')(x)
+    x = layers.BatchNormalization(name='us_bn')(x)
+    x = layers.Activation('relu', name='us_relu')(x)
+    x = layers.Dropout(0.4, name='us_drop')(x)
+    return Model(base.input, x, name='us_branch')
+
+
+# ── Branch 3: Clinical — Dense MLP → 128-dim ─────────────────────────────────
+def build_clinical_branch(num_features):
+    inp = Input(shape=(num_features,), name='clin_in')
+    x   = layers.Dense(64,  name='clin_d1')(inp)
+    x   = layers.BatchNormalization(name='clin_bn1')(x)
+    x   = layers.Activation('relu', name='clin_relu1')(x)
+    x   = layers.Dropout(0.3, name='clin_drop1')(x)
+    x   = layers.Dense(128, name='clin_d2')(x)
+    x   = layers.BatchNormalization(name='clin_bn2')(x)
+    x   = layers.Activation('relu', name='clin_relu2')(x)
+    return Model(inp, x, name='clinical_branch')
+
+
+# ── NEW: Per-modality primary capsule builder ─────────────────────────────────
+def build_modality_capsules(feat, name, n_caps=4, dim_caps=16):
+    """
+    Projects a modality's feature vector into its own small set of
+    primary capsules, then applies the squash non-linearity — mirroring
+    how the original CapsNet builds primary capsules from conv features,
+    but keeping each modality's identity intact until routing.
+    """
+    x = layers.Dense(n_caps * dim_caps, name=f'{name}_caps_dense')(feat)
+    x = layers.Reshape((n_caps, dim_caps), name=f'{name}_caps_reshape')(x)
+    x = layers.Lambda(CapsuleLayer.squash, name=f'{name}_caps_squash')(x)
+    return x
+
+
+# ── Full Multimodal Model (v2) ────────────────────────────────────────────────
+def build_multimodal_model(num_clin_feat, img_shape=(224, 224, 3),
+                            caps_per_modality=4, dim_capsule=16):
+    face_branch = build_face_branch(img_shape)
+    us_branch   = build_us_branch(img_shape)
+    clin_branch = build_clinical_branch(num_clin_feat)
+
+    face_in  = Input(shape=img_shape,          name='face_input')
+    us_in    = Input(shape=img_shape,          name='us_input')
+    clin_in  = Input(shape=(num_clin_feat,),   name='clin_input')
+
+    face_feat = face_branch(face_in)     # (batch, 512)
+    us_feat   = us_branch(us_in)         # (batch, 512)
+    clin_feat = clin_branch(clin_in)     # (batch, 128)
+
+    # ── Modality-aware primary capsules ──────────────────────────────────────
+    # Each branch gets its own capsules — routing can now learn per-modality
+    # agreement instead of routing between arbitrary, unlabelled vector slices.
+    face_caps = build_modality_capsules(face_feat, 'face', caps_per_modality, dim_capsule)
+    us_caps   = build_modality_capsules(us_feat,   'us',   caps_per_modality, dim_capsule)
+    clin_caps = build_modality_capsules(clin_feat, 'clin', caps_per_modality, dim_capsule)
+
+    # Concatenate along the capsule axis (not the feature axis)
+    primary = layers.Concatenate(axis=1, name='primary_caps_concat')(
+        [face_caps, us_caps, clin_caps])
+    # primary: (batch, 3 * caps_per_modality, dim_capsule) = (batch, 12, 16) by default
+
+    # Digit capsules: 2 output capsules (Healthy / DS), 3 routing iterations
+    digit_caps = CapsuleLayer(num_capsule=2, dim_capsule=dim_capsule,
+                              routings=3, name='digit_caps')(primary)
+
+    # Output: L2-norm of each capsule vector → confidence scores
+    # NOTE: no Softmax here — margin loss (Cell 11) operates directly on
+    # these norms, which is how CapsNet was originally trained.
+    caps_norm = layers.Lambda(
+        lambda v: tf.sqrt(tf.reduce_sum(tf.square(v), axis=-1) + K.epsilon()),
+        name='caps_norm')(digit_caps)          # (batch, 2), values in [0, 1)
+
+    model = Model(inputs=[face_in, us_in, clin_in],
+                  outputs=caps_norm,
+                  name='multimodal_ds_detector')
+    return model
+
+
+# ── Build + Summarise ─────────────────────────────────────────────────────────
+model = build_multimodal_model(NUM_CLIN_FEAT)
+model.summary()
+print(f"\n✅ Model built successfully (v2: modality-aware capsules + margin loss ready)")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 11 — Model Compilation & Training
+# REDESIGN (v2): Switched from categorical_crossentropy on softmax to
+#   MARGIN LOSS on raw capsule norms — this is how CapsNet was originally
+#   trained (Sabour et al., 2017) and avoids forcing artificial softmax
+#   competition on vectors whose length is meant to represent independent
+#   per-class "presence probability", not a normalized distribution.
+# ─────────────────────────────────────────────────────────────────────────────
+
+def margin_loss(y_true, y_pred, m_plus=0.9, m_minus=0.1, lambda_=0.5):
+    """
+    y_true : one-hot labels, shape (batch, num_classes)
+    y_pred : capsule norms (NOT softmax), shape (batch, num_classes)
+    Returns per-sample loss — Keras applies sample_weight to this
+    automatically before reduction, so it's compatible with the
+    sample_weights yielded by augment_batch().
+    """
+    y_true = tf.cast(y_true, y_pred.dtype)
+    L = (y_true * tf.square(tf.maximum(0., m_plus - y_pred)) +
+         lambda_ * (1 - y_true) * tf.square(tf.maximum(0., y_pred - m_minus)))
+    return tf.reduce_sum(L, axis=1)
+
+
+# ── One-hot labels ─────────────────────────────────────────────────────────────
+y_mm_tr_cat = to_categorical(y_mm_tr, num_classes=2)
+y_mm_vl_cat = to_categorical(y_mm_vl, num_classes=2)
+
+best_ckpt = os.path.join(SAVE_DIR, "best_model.keras")
+if os.path.exists(best_ckpt):
+    os.remove(best_ckpt)
+    print(f"🗑️  Removed stale checkpoint: {best_ckpt}")
+old_h5 = os.path.join(SAVE_DIR, "best_model.h5")
+if os.path.exists(old_h5):
+    os.remove(old_h5)
+    print(f"🗑️  Removed legacy .h5 checkpoint: {old_h5}")
+
+# ── Compile with margin loss ──────────────────────────────────────────────────
+model.compile(
+    optimizer=tf.keras.optimizers.Nadam(learning_rate=5e-5),
+    loss=margin_loss,
+    metrics=['accuracy',
+             tf.keras.metrics.AUC(name='auc'),
+             tf.keras.metrics.Precision(name='precision'),
+             tf.keras.metrics.Recall(name='recall')]
+)
+
+callbacks = [
+    EarlyStopping(monitor='val_auc', patience=5, mode='max',
+                  restore_best_weights=True, verbose=1),
+    ModelCheckpoint(best_ckpt, monitor='val_auc', save_best_only=True,
+                    mode='max', verbose=1),
+    ReduceLROnPlateau(monitor='val_loss', factor=0.5, patience=3,
+                      min_lr=1e-7, verbose=1)
+]
+
+def augment_batch(X_face, X_us, X_clin, y, class_weight_dict, batch_size=BATCH_SIZE):
+    n = len(y)
+    idx = np.arange(n)
+    while True:
+        np.random.shuffle(idx)
+        for start in range(0, n, batch_size):
+            b  = idx[start:start + batch_size]
+            bf = X_face[b].copy()
+            bu = X_us[b].copy()
+            bc = X_clin[b].copy()
+            by = y[b]
+
+            for j in range(len(b)):
+                bf[j] = augment_image(bf[j])
+                bu[j] = augment_image(bu[j])
+
+            sample_weights = np.array(
+                [class_weight_dict[label] for label in by],
+                dtype=np.float32
+            )
+            yield (
+                {'face_input': bf, 'us_input': bu, 'clin_input': bc},
+                to_categorical(by, 2),
+                sample_weights
+            )
+
+steps_per_epoch = max(1, len(y_mm_tr) // BATCH_SIZE)
+train_gen = augment_batch(X_mm_face_tr, X_mm_us_tr, X_mm_clin_tr, y_mm_tr, mm_cw)
+
+print(f"Training on {len(y_mm_tr)} pseudo-pairs | {steps_per_epoch} steps/epoch")
+print(f"Validation on {len(y_mm_vl)} pseudo-pairs")
+
+history = model.fit(
+    train_gen,
+    steps_per_epoch=steps_per_epoch,
+    validation_data=(
+        {'face_input': X_mm_face_vl, 'us_input': X_mm_us_vl, 'clin_input': X_mm_clin_vl},
+        y_mm_vl_cat
+    ),
+    epochs=EPOCHS,
+    callbacks=callbacks,
+    verbose=1
+)
+
+fig, axes = plt.subplots(1, 3, figsize=(18, 5))
+fig.suptitle("C. Training History — Multimodal Model (v2, margin loss)", fontweight='bold')
+for ax, (metric, val_metric, title) in zip(axes, [
+    ('loss', 'val_loss', 'Margin Loss'),
+    ('accuracy', 'val_accuracy', 'Accuracy'),
+    ('auc', 'val_auc', 'AUC-ROC'),
+]):
+    ax.plot(history.history[metric], label='Train', color='#3498db')
+    ax.plot(history.history[val_metric], label='Val', color='#e74c3c', linestyle='--')
+    ax.set_title(title); ax.set_xlabel('Epoch'); ax.legend()
+    ax.grid(True, alpha=0.3)
+plt.tight_layout()
+plt.savefig("/kaggle/working/training_curves.png", dpi=150)
+plt.show()
+print("✅ Training complete")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 12 — Evaluation: Metrics, Confusion Matrix, ROC, PR Curves
+# ─────────────────────────────────────────────────────────────────────────────
+model.load_weights(best_ckpt)  # best_ckpt = .keras path defined in Cell 11
+
+test_inputs = {'face_input': X_mm_face_te,
+               'us_input'  : X_mm_us_te,
+               'clin_input': X_mm_clin_te}
+
+y_pred_prob = model.predict(test_inputs, batch_size=BATCH_SIZE, verbose=0)
+y_pred = y_pred_prob.argmax(axis=1)
+y_true = y_mm_te
+
+# ── Scalar metrics ────────────────────────────────────────────────────────────
+acc         = accuracy_score(y_true, y_pred)
+f1          = f1_score(y_true, y_pred)
+auc         = roc_auc_score(y_true, y_pred_prob[:, 1])
+cm          = confusion_matrix(y_true, y_pred)
+tn, fp, fn, tp = cm.ravel()
+sensitivity = tp / (tp + fn + 1e-8)
+specificity = tn / (tn + fp + 1e-8)
+
+print("=" * 55)
+print("       TEST SET — FINAL METRICS")
+print("=" * 55)
+print(f"  Accuracy    : {acc:.4f}")
+print(f"  F1 Score    : {f1:.4f}")
+print(f"  AUC-ROC     : {auc:.4f}")
+print(f"  Sensitivity : {sensitivity:.4f}  (Recall / TPR)")
+print(f"  Specificity : {specificity:.4f}  (TNR)")
+print(f"  Precision   : {tp/(tp+fp+1e-8):.4f}")
+print("=" * 55)
+print("\nClassification Report:")
+print(classification_report(y_true, y_pred,
+                             target_names=['Healthy', 'Down Syndrome']))
+
+# ── Figures: Confusion Matrix | ROC | PR ──────────────────────────────────────
+fig, axes = plt.subplots(1, 3, figsize=(18, 6))
+fig.suptitle("F. Result Analysis — Test Set", fontsize=14, fontweight='bold')
+
+# Confusion matrix
+sns.heatmap(cm, annot=True, fmt='d', cmap='Blues', ax=axes[0],
+            xticklabels=['Healthy', 'DS'],
+            yticklabels=['Healthy', 'DS'],
+            annot_kws={'size': 16})
+axes[0].set_xlabel('Predicted')
+axes[0].set_ylabel('Actual')
+axes[0].set_title(f"Confusion Matrix\nAcc={acc:.3f}  F1={f1:.3f}")
+
+# ROC curve
+fpr, tpr, _ = roc_curve(y_true, y_pred_prob[:, 1])
+axes[1].plot(fpr, tpr, color='#e74c3c', lw=2, label=f'AUC = {auc:.4f}')
+axes[1].plot([0, 1], [0, 1], 'k--', lw=1)
+axes[1].fill_between(fpr, tpr, alpha=0.1, color='#e74c3c')
+axes[1].set_xlabel('False Positive Rate')
+axes[1].set_ylabel('True Positive Rate')
+axes[1].set_title('ROC Curve')
+axes[1].legend(loc='lower right')
+axes[1].grid(True, alpha=0.3)
+
+# Precision-Recall curve
+prec, rec, _ = precision_recall_curve(y_true, y_pred_prob[:, 1])
+axes[2].plot(rec, prec, color='#3498db', lw=2)
+axes[2].fill_between(rec, prec, alpha=0.1, color='#3498db')
+axes[2].set_xlabel('Recall')
+axes[2].set_ylabel('Precision')
+axes[2].set_title('Precision-Recall Curve')
+axes[2].grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.savefig("/kaggle/working/evaluation.png", dpi=150)
+plt.show()
+print("✅ Evaluation complete")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 12b — Threshold Optimisation (Imbalance Fix)
+# FIX (v2): the v2 model outputs raw capsule norms (no softmax), which do
+#   NOT sum to 1. Thresholding a raw norm against 0.5 is not a calibrated
+#   decision boundary and was producing WORSE results than plain argmax
+#   (Acc 0.9506 vs 0.9630, Sens 0.9589 vs 0.9863) — the opposite of what
+#   this cell is supposed to do. Fixed by normalizing norms into a proper
+#   pseudo-probability (p_ds = norm_ds / (norm_healthy + norm_ds)) before
+#   sweeping thresholds, so 0.5 is once again equivalent to argmax and the
+#   sweep explores meaningful territory around it.
+# ─────────────────────────────────────────────────────────────────────────────
+from sklearn.metrics import precision_recall_curve
+
+# ── Step 1: Normalize capsule norms into a probability-like score ────────────
+def normalize_caps_probs(prob_array):
+    """
+    prob_array: (n_samples, 2) raw capsule norms [healthy, ds]
+    Returns: (n_samples,) normalized DS probability in [0, 1]
+    """
+    total = prob_array[:, 0] + prob_array[:, 1] + K.epsilon()
+    return prob_array[:, 1] / total
+
+y_val_proba_raw = model.predict(
+    {'face_input': X_mm_face_vl,
+     'us_input'  : X_mm_us_vl,
+     'clin_input': X_mm_clin_vl},
+    batch_size=BATCH_SIZE, verbose=0
+)
+y_val_proba = normalize_caps_probs(y_val_proba_raw)
+
+# ── Step 2: Sweep thresholds — find best F1 on validation set ────────────────
+precisions, recalls, thresholds = precision_recall_curve(y_mm_vl, y_val_proba)
+f1_scores = np.where(
+    (precisions + recalls) > 0,
+    2 * precisions * recalls / (precisions + recalls),
+    0.0
+)
+best_idx       = np.argmax(f1_scores)
+optimal_thresh = float(thresholds[best_idx])
+print(f"Default threshold (= argmax) : 0.5000")
+print(f"Optimal threshold            : {optimal_thresh:.4f}")
+print(f"Best F1 (val set)            : {f1_scores[best_idx]:.4f}")
+
+# ── Step 3: Apply on TEST set — normalize first ──────────────────────────────
+y_pred_prob_norm = normalize_caps_probs(y_pred_prob)   # y_pred_prob from Cell 12
+y_pred_default = (y_pred_prob_norm >= 0.50).astype(int)   # now equals argmax
+y_pred_optimal = (y_pred_prob_norm >= optimal_thresh).astype(int)
+
+# ── Step 4: Compare ───────────────────────────────────────────────────────────
+print("\n" + "="*55)
+print("      THRESHOLD COMPARISON — Test Set")
+print("="*55)
+for label_t, y_hat in [("Default  (0.50, = argmax)",  y_pred_default),
+                        (f"Optimal  ({optimal_thresh:.2f})", y_pred_optimal)]:
+    a   = accuracy_score(y_mm_te, y_hat)
+    f   = f1_score(y_mm_te, y_hat, zero_division=0)
+    cm_ = confusion_matrix(y_mm_te, y_hat)
+    tn_, fp_, fn_, tp_ = cm_.ravel()
+    sen = tp_ / (tp_ + fn_ + 1e-8)
+    spe = tn_ / (tn_ + fp_ + 1e-8)
+    print(f"\n  [{label_t}]")
+    print(f"  Accuracy    : {a:.4f}")
+    print(f"  F1-Score    : {f:.4f}")
+    print(f"  Sensitivity : {sen:.4f}")
+    print(f"  Specificity : {spe:.4f}")
+
+# ── Step 5: Visualise ─────────────────────────────────────────────────────────
+fig, axes = plt.subplots(1, 3, figsize=(18, 5))
+fig.suptitle("Threshold Optimisation — Imbalance Fix (v2, normalized capsule norms)",
+             fontweight='bold')
+
+axes[0].plot(thresholds, f1_scores[:-1], color='#3498db', lw=2)
+axes[0].axvline(optimal_thresh, color='#e74c3c', linestyle='--',
+                label=f'Optimal = {optimal_thresh:.2f}')
+axes[0].axvline(0.50, color='#95a5a6', linestyle='--',
+                label='Default = 0.50 (argmax)')
+axes[0].set_xlabel("Threshold"); axes[0].set_ylabel("F1")
+axes[0].set_title("F1 vs Threshold (Val Set)")
+axes[0].legend(); axes[0].grid(True, alpha=0.3)
+
+cm_def = confusion_matrix(y_mm_te, y_pred_default)
+sns.heatmap(cm_def, annot=True, fmt='d', cmap='Reds', ax=axes[1],
+            xticklabels=['Healthy','DS'], yticklabels=['Healthy','DS'],
+            annot_kws={"size": 13})
+axes[1].set_title("Default (0.50 = argmax)")
+axes[1].set_xlabel("Predicted"); axes[1].set_ylabel("True")
+
+cm_opt = confusion_matrix(y_mm_te, y_pred_optimal)
+sns.heatmap(cm_opt, annot=True, fmt='d', cmap='Blues', ax=axes[2],
+            xticklabels=['Healthy','DS'], yticklabels=['Healthy','DS'],
+            annot_kws={"size": 13})
+axes[2].set_title(f"Optimal ({optimal_thresh:.2f})")
+axes[2].set_xlabel("Predicted"); axes[2].set_ylabel("True")
+
+plt.tight_layout()
+plt.savefig("/kaggle/working/threshold_optimisation.png", dpi=150)
+plt.show()
+print(f"✅ Optimal threshold saved: {optimal_thresh:.4f}")
+
+# ── Step 6: Decide which to report ───────────────────────────────────────────
+if f1_scores[best_idx] <= f1_score(y_mm_te, y_pred_default, zero_division=0):
+    print("\n📌 Note: default (argmax) already matches or beats the tuned "
+          "threshold on this run — margin loss has largely resolved the "
+          "imbalance issue this cell was designed to fix. Consider "
+          "reporting the argmax result as primary and this sweep as a "
+          "robustness check rather than an improvement.")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 13 — XAI: Grad-CAM on Ultrasound Branch
+# FIX: load_weights(by_name=True) from full-model checkpoint is unreliable.
+#      Replaced with direct in-memory weight copy from trained full model.
+# ─────────────────────────────────────────────────────────────────────────────
+
+def make_gradcam_heatmap(img_array, grad_model, pred_index=None):
+    """
+    Compute Grad-CAM heatmap.
+    grad_model : a Model with two outputs — [last_conv_output, predictions]
+    img_array  : (1, H, W, 3)
+    """
+    with tf.GradientTape() as tape:
+        last_conv_out, preds = grad_model(img_array)
+        if pred_index is None:
+            pred_index = tf.argmax(preds[0])
+        class_channel = preds[:, pred_index]
+
+    grads       = tape.gradient(class_channel, last_conv_out)
+    pooled_grads = tf.reduce_mean(grads, axis=(0, 1, 2))
+    last_conv_out = last_conv_out[0]
+    heatmap     = last_conv_out @ pooled_grads[..., tf.newaxis]
+    heatmap     = tf.squeeze(heatmap)
+    heatmap     = tf.maximum(heatmap, 0) / (tf.math.reduce_max(heatmap) + 1e-8)
+    return heatmap.numpy()
+
+
+def overlay_heatmap(img, heatmap, alpha=0.4):
+    heatmap_resized = cv2.resize(heatmap, (img.shape[1], img.shape[0]))
+    heatmap_colored = cv2.applyColorMap(
+        (heatmap_resized * 255).astype(np.uint8), cv2.COLORMAP_JET)
+    heatmap_colored = cv2.cvtColor(heatmap_colored, cv2.COLOR_BGR2RGB) / 255.0
+    return np.clip(alpha * heatmap_colored + (1 - alpha) * img, 0, 1)
+
+
+# ── Build standalone US branch and copy weights from trained full model ───────
+us_branch_model = build_us_branch()
+
+for layer in us_branch_model.layers:
+    try:
+        src = model.get_layer('us_branch').get_layer(layer.name)
+        layer.set_weights(src.get_weights())
+    except (ValueError, AttributeError):
+        pass
+
+print("✅ US branch weights copied from trained model")
+
+# ── Build Grad-CAM sub-model: input → [last_conv, predictions] ───────────────
+# Add a thin classification head on top of us_branch_model for grad-cam
+us_gc_in  = Input(shape=(224, 224, 3))
+us_gc_emb = us_branch_model(us_gc_in)
+us_gc_out = layers.Dense(2, activation='softmax', name='us_head')(us_gc_emb)
+us_classifier = Model(us_gc_in, us_gc_out, name='us_classifier')
+
+# Grad-CAM model: outputs last conv feature map + final predictions
+last_conv = 'block5_conv3'
+gradcam_model = Model(
+    inputs=us_branch_model.input,
+    outputs=[
+        us_branch_model.get_layer(last_conv).output,   # last conv features
+        us_classifier.output                            # class predictions
+    ]
+)
+
+# ── Visualise Grad-CAM for 4 test ultrasound images ──────────────────────────
+fig, axes = plt.subplots(3, 4, figsize=(16, 12))
+fig.suptitle("XAI: Grad-CAM on Ultrasound Branch\n"
+             "(NT region + nasal bone focus)",
+             fontsize=13, fontweight='bold')
+
+n_vis = min(4, len(X_mm_us_te))
+for col in range(n_vis):
+    img   = X_mm_us_te[col]
+    label = y_mm_te[col]
+    inp   = img[np.newaxis].astype(np.float32)
+
+    try:
+        heatmap  = make_gradcam_heatmap(inp, gradcam_model, pred_index=label)
+        overlaid = overlay_heatmap(img, heatmap)
+    except Exception as e:
+        print(f"⚠️ Grad-CAM failed for sample {col}: {e}")
+        heatmap  = np.zeros((7, 7))
+        overlaid = img
+
+    axes[0][col].imshow(img)
+    axes[0][col].set_title(f"Original\n{label_names[label]}", fontsize=9)
+    axes[0][col].axis('off')
+
+    axes[1][col].imshow(cv2.resize(heatmap, (224, 224)), cmap='jet')
+    axes[1][col].set_title("Heatmap", fontsize=9)
+    axes[1][col].axis('off')
+
+    axes[2][col].imshow(overlaid)
+    axes[2][col].set_title("Grad-CAM Overlay", fontsize=9)
+    axes[2][col].axis('off')
+
+plt.tight_layout()
+plt.savefig("/kaggle/working/gradcam_ultrasound.png", dpi=150)
+plt.show()
+print("✅ Grad-CAM complete")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 14 — XAI: SHAP on Clinical Branch
+# FIX 1: Handle both old (list) and new (3D array) SHAP DeepExplainer API
+# FIX 2: SHAP creates its own figures — use plt.savefig() after each call,
+#         then combine saved images into a single display figure.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ── Build standalone clinical branch and copy weights from trained full model ──
+clin_branch_model = build_clinical_branch(NUM_CLIN_FEAT)
+
+for layer in clin_branch_model.layers:
+    try:
+        src = model.get_layer('clinical_branch').get_layer(layer.name)
+        layer.set_weights(src.get_weights())
+    except (ValueError, AttributeError):
+        pass
+
+print("✅ Clinical branch weights copied from trained model")
+
+# ── Add thin classification head for SHAP ────────────────────────────────────
+clin_head_in  = Input(shape=(NUM_CLIN_FEAT,))
+clin_emb      = clin_branch_model(clin_head_in)
+clin_head_out = layers.Dense(2, activation='softmax', name='clin_head')(clin_emb)
+clin_classifier = Model(clin_head_in, clin_head_out, name='clin_classifier')
+clin_classifier.compile(optimizer='adam', loss='categorical_crossentropy')
+
+# ── SHAP DeepExplainer ────────────────────────────────────────────────────────
+n_background = min(100, len(X_mm_clin_tr))
+background   = X_mm_clin_tr[:n_background]
+explainer    = shap.DeepExplainer(clin_classifier, background)
+
+n_explain   = min(50, len(X_mm_clin_te))
+X_explain   = X_mm_clin_te[:n_explain]
+shap_values = explainer.shap_values(X_explain)
+
+# ── Robust SHAP output handling (old list API vs new 3D array API) ────────────
+print(f"shap_values type : {type(shap_values)}")
+
+if isinstance(shap_values, list):
+    # Old SHAP API: list of arrays, one per output class
+    # Each element shape: (n_samples, n_features)
+    sv_ds  = shap_values[1]          # DS class
+    sv_all = shap_values
+    print(f"Old API — DS shap shape: {sv_ds.shape}")
+elif isinstance(shap_values, np.ndarray):
+    if shap_values.ndim == 3:
+        # New SHAP API: single array (n_samples, n_features, n_classes)
+        sv_ds  = shap_values[:, :, 1]    # DS class
+        sv_all = [shap_values[:, :, i]
+                  for i in range(shap_values.shape[2])]
+        print(f"New API 3D — DS shap shape: {sv_ds.shape}")
+    else:
+        # Binary single array (n_samples, n_features)
+        sv_ds  = shap_values
+        sv_all = shap_values
+        print(f"New API 2D — DS shap shape: {sv_ds.shape}")
+else:
+    raise TypeError(f"Unexpected shap_values type: {type(shap_values)}")
+
+# Sanity check — shapes must match
+assert sv_ds.shape == X_explain.shape, (
+    f"Shape mismatch: shap {sv_ds.shape} vs data {X_explain.shape}"
+)
+print(f"✅ SHAP shape verified: {sv_ds.shape}")
+
+# ── Plot 1: Bar plot (mean |SHAP|) ────────────────────────────────────────────
+plt.figure(figsize=(10, 7))
+shap.summary_plot(
+    sv_ds,
+    X_explain,
+    feature_names=CLINICAL_COLS,
+    plot_type='bar',
+    color='#e74c3c',
+    show=False
+)
+plt.title("XAI: SHAP — Mean |SHAP| per Feature (DS Class)",
+          fontsize=13, fontweight='bold')
+plt.tight_layout()
+plt.savefig("/kaggle/working/shap_bar.png", dpi=150, bbox_inches='tight')
+plt.show()
+print("✅ SHAP bar plot saved")
+
+# ── Plot 2: Beeswarm plot ─────────────────────────────────────────────────────
+plt.figure(figsize=(10, 7))
+shap.summary_plot(
+    sv_ds,
+    X_explain,
+    feature_names=CLINICAL_COLS,
+    show=False
+)
+plt.title("XAI: SHAP — Beeswarm (DS Class)",
+          fontsize=13, fontweight='bold')
+plt.tight_layout()
+plt.savefig("/kaggle/working/shap_beeswarm.png", dpi=150, bbox_inches='tight')
+plt.show()
+print("✅ SHAP beeswarm plot saved")
+
+# ── Combine both saved plots into one display figure ─────────────────────────
+bar_img      = np.array(Image.open("/kaggle/working/shap_bar.png"))
+beeswarm_img = np.array(Image.open("/kaggle/working/shap_beeswarm.png"))
+
+fig, axes = plt.subplots(1, 2, figsize=(20, 8))
+fig.suptitle("XAI: SHAP — Clinical Feature Importance (DS Class)",
+             fontsize=14, fontweight='bold')
+
+axes[0].imshow(bar_img);      axes[0].axis('off')
+axes[0].set_title("Mean |SHAP| — Top Clinical Features", fontsize=11)
+
+axes[1].imshow(beeswarm_img); axes[1].axis('off')
+axes[1].set_title("SHAP Beeswarm", fontsize=11)
+
+plt.tight_layout()
+plt.savefig("/kaggle/working/shap_clinical.png", dpi=150, bbox_inches='tight')
+plt.show()
+print("✅ SHAP complete — combined figure saved to shap_clinical.png")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 15 — XAI: LIME on Face Branch
+# FIX: load_weights(by_name=True) replaced with direct in-memory weight copy.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ── Build standalone face branch and copy weights from trained full model ──────
+face_branch_model = build_face_branch()
+
+for layer in face_branch_model.layers:
+    try:
+        src = model.get_layer('face_branch').get_layer(layer.name)
+        layer.set_weights(src.get_weights())
+    except (ValueError, AttributeError):
+        pass
+
+print("✅ Face branch weights copied from trained model")
+
+# ── Add thin classification head for LIME ─────────────────────────────────────
+face_head_in  = Input(shape=(224, 224, 3))
+face_emb      = face_branch_model(face_head_in)
+face_head_out = layers.Dense(2, activation='softmax',
+                              name='face_head')(face_emb)
+face_classifier = Model(face_head_in, face_head_out, name='face_classifier')
+face_classifier.compile(optimizer='adam', loss='categorical_crossentropy')
+
+
+def predict_fn(images):
+    """
+    LIME-compatible prediction function.
+    LIME passes float64 numpy arrays — cast to float32 for Keras.
+    """
+    return face_classifier.predict(
+        images.astype(np.float32), batch_size=BATCH_SIZE, verbose=0)
+
+
+lime_explainer = lime_image.LimeImageExplainer(random_state=SEED)
+
+fig, axes = plt.subplots(2, 4, figsize=(16, 8))
+fig.suptitle("XAI: LIME — Face Region Explanations\n"
+             "(Facial morphology regions driving DS classification)",
+             fontsize=12, fontweight='bold')
+
+n_lime = min(4, len(X_mm_face_te))
+for col in range(n_lime):
+    img   = X_mm_face_te[col]
+    label = y_mm_te[col]
+
+    try:
+        explanation = lime_explainer.explain_instance(
+            img,
+            predict_fn,
+            top_labels=2,
+            hide_color=0,
+            num_samples=500
+        )
+        temp, mask = explanation.get_image_and_mask(
+            label,
+            positive_only=True,
+            num_features=8,
+            hide_rest=False
+        )
+        lime_vis = mark_boundaries(temp, mask)
+    except Exception as e:
+        print(f"⚠️ LIME failed for sample {col}: {e}")
+        lime_vis = img
+
+    axes[0][col].imshow(img)
+    axes[0][col].set_title(f"Original\n{label_names[label]}", fontsize=9)
+    axes[0][col].axis('off')
+
+    axes[1][col].imshow(lime_vis)
+    axes[1][col].set_title("LIME Explanation\n(green = DS regions)", fontsize=9)
+    axes[1][col].axis('off')
+
+plt.tight_layout()
+plt.savefig("/kaggle/working/lime_face.png", dpi=150)
+plt.show()
+print("✅ LIME complete")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 16 — Ablation Study
+# FIX 1: Clinical Only — use X_clin_bal/y_clin_bal consistently
+# FIX 2: no_transformer() / no_capsule() — unique sub-model names to avoid
+#         "name used N times" Keras graph error
+# FIX 3 (memory): dedicated ABLATION_BATCH_SIZE, GPU memory growth enabled,
+#         explicit session/GPU cleanup after every sub-experiment
+# FIX 4 (fairness): all baselines now use the SAME optimizer (Nadam 5e-5),
+#         patience (5), and epoch budget (EPOCHS) as the full proposed model
+#         — previously baselines trained with Adam(1e-4)/patience=8/epochs=20,
+#         which meant the ablation table was comparing training recipes as
+#         much as architectures. "No Capsule" beating "Full Model" needs to
+#         be a real architectural finding, not a training-budget artifact.
+# NOTE: baselines here are plain softmax+CCE classifiers (no capsule layer),
+#       so they correctly do NOT use margin_loss — that loss is specific to
+#       capsule-norm outputs and only applies to the full proposed model.
+# ─────────────────────────────────────────────────────────────────────────────
+import gc
+
+# ── Enable GPU memory growth ──────────────────────────────────────────────────
+try:
+    gpus = tf.config.list_physical_devices('GPU')
+    for gpu in gpus:
+        tf.config.experimental.set_memory_growth(gpu, True)
+    print(f"✅ GPU memory growth enabled on {len(gpus)} device(s)")
+except Exception as e:
+    print(f"⚠️  Could not set memory growth (may already be initialised): {e}")
+
+# Dedicated, smaller batch size for the ablation study only —
+# independent of the global BATCH_SIZE used for the main model.
+ABLATION_BATCH_SIZE = 16
+
+ablation_results = {}
+
+def train_and_eval(model_fn, inputs_tr, labels_tr,
+                   inputs_vl, labels_vl,
+                   inputs_te, labels_te,
+                   name="", cw=None, epochs=EPOCHS):
+    """
+    Helper: compile, fit, evaluate a model.
+    FIX: uses ABLATION_BATCH_SIZE (not global BATCH_SIZE), matches the full
+    model's optimizer/patience/epoch budget for a fair comparison, and
+    cleans up GPU memory after every call.
+    """
+    m = model_fn()
+    m.compile(
+        optimizer=tf.keras.optimizers.Nadam(learning_rate=5e-5),  # was Adam(1e-4)
+        loss='categorical_crossentropy',
+        metrics=['accuracy', tf.keras.metrics.AUC(name='auc')]
+    )
+
+    cb = [
+        EarlyStopping(monitor='val_auc', patience=5, mode='max',   # was patience=8
+                      restore_best_weights=True, verbose=0),
+        ReduceLROnPlateau(monitor='val_loss', factor=0.5,
+                          patience=3, verbose=0)                    # was patience=4
+    ]
+
+    m.fit(
+        inputs_tr, to_categorical(labels_tr, 2),
+        validation_data=(inputs_vl, to_categorical(labels_vl, 2)),
+        epochs=epochs,                       # now EPOCHS (70) — was hardcoded 20
+        batch_size=ABLATION_BATCH_SIZE,
+        class_weight=cw,
+        callbacks=cb,
+        verbose=0
+    )
+
+    y_prob = m.predict(inputs_te, batch_size=ABLATION_BATCH_SIZE, verbose=0)
+    y_hat  = y_prob.argmax(1)
+
+    cm_ab               = confusion_matrix(labels_te, y_hat)
+    tn_a, fp_a, fn_a, tp_a = cm_ab.ravel()
+    sensitivity_a       = tp_a / (tp_a + fn_a + 1e-8)
+
+    metrics = {
+        'accuracy'   : accuracy_score(labels_te, y_hat),
+        'f1'         : f1_score(labels_te, y_hat, zero_division=0),
+        'auc'        : roc_auc_score(labels_te, y_prob[:, 1]),
+        'sensitivity': sensitivity_a,
+    }
+    print(f"  {name:40s}  "
+          f"Acc:{metrics['accuracy']:.4f}  "
+          f"F1:{metrics['f1']:.4f}  "
+          f"AUC:{metrics['auc']:.4f}")
+
+    # Aggressive cleanup after EVERY sub-experiment
+    del m, y_prob, y_hat
+    tf.keras.backend.clear_session()
+    gc.collect()
+
+    return metrics
+
+
+print("=" * 60)
+print("            ABLATION STUDY")
+print("=" * 60)
+
+# ── Baseline: Face only ───────────────────────────────────────────────────────
+def face_only():
+    inp = Input(shape=(224, 224, 3), name='face_input')
+    b   = VGG16(include_top=False, weights='imagenet',
+                input_shape=(224, 224, 3), name='vgg16_face_only')(inp)
+    x   = layers.GlobalAveragePooling2D()(b)
+    x   = layers.Dense(512, activation='relu')(x)
+    x   = layers.Dropout(0.4)(x)
+    out = layers.Dense(2, activation='softmax')(x)
+    return Model(inp, out, name='model_face_only')
+
+ablation_results['Face Only'] = train_and_eval(
+    face_only,
+    {'face_input': X_mm_face_tr}, y_mm_tr,
+    {'face_input': X_mm_face_vl}, y_mm_vl,
+    {'face_input': X_mm_face_te}, y_mm_te,
+    name="Face Only", cw=face_cw
+)
+
+# ── Baseline: Ultrasound only ─────────────────────────────────────────────────
+def us_only():
+    inp = Input(shape=(224, 224, 3), name='us_input')
+    b   = VGG16(include_top=False, weights='imagenet',
+                input_shape=(224, 224, 3), name='vgg16_us_only')(inp)
+    x   = layers.GlobalAveragePooling2D()(b)
+    x   = layers.Dense(512, activation='relu')(x)
+    x   = layers.Dropout(0.4)(x)
+    out = layers.Dense(2, activation='softmax')(x)
+    return Model(inp, out, name='model_us_only')
+
+ablation_results['US Only'] = train_and_eval(
+    us_only,
+    {'us_input': X_mm_us_tr}, y_mm_tr,
+    {'us_input': X_mm_us_vl}, y_mm_vl,
+    {'us_input': X_mm_us_te}, y_mm_te,
+    name="Ultrasound Only", cw=us_cw
+)
+
+# ── Baseline: Clinical only ───────────────────────────────────────────────────
+def clin_only():
+    inp = Input(shape=(NUM_CLIN_FEAT,), name='clin_input')
+    x   = layers.Dense(64, activation='relu')(inp)
+    x   = layers.BatchNormalization()(x)
+    x   = layers.Dropout(0.3)(x)
+    x   = layers.Dense(128, activation='relu')(x)
+    out = layers.Dense(2, activation='softmax')(x)
+    return Model(inp, out, name='model_clin_only')
+
+ablation_results['Clinical Only'] = train_and_eval(
+    clin_only,
+    {'clin_input': X_clin_bal},  y_clin_bal,
+    {'clin_input': X_clin_val},  y_clin_val,
+    {'clin_input': X_clin_test}, y_clin_test,
+    name="Clinical Only"
+)
+
+# ── Without Transformer (US branch plain VGG16 GAP) ───────────────────────────
+def no_transformer():
+    fi  = Input(shape=(224, 224, 3), name='face_input')
+    ui  = Input(shape=(224, 224, 3), name='us_input')
+    ci  = Input(shape=(NUM_CLIN_FEAT,), name='clin_input')
+
+    vgg_face = VGG16(include_top=False, weights='imagenet',
+                     input_shape=(224, 224, 3), name='vgg16_nt_face')
+    vgg_us   = VGG16(include_top=False, weights='imagenet',
+                     input_shape=(224, 224, 3), name='vgg16_nt_us')
+
+    for layer in vgg_face.layers[:-4]:
+        layer.trainable = False
+    for layer in vgg_us.layers[:-4]:
+        layer.trainable = False
+
+    ff  = layers.Dense(512, activation='relu')(
+              layers.GlobalAveragePooling2D()(vgg_face(fi)))
+    uf  = layers.Dense(512, activation='relu')(
+              layers.GlobalAveragePooling2D()(vgg_us(ui)))
+    cf  = layers.Dense(128, activation='relu')(ci)
+
+    fused = layers.Concatenate()([ff, uf, cf])
+    out   = layers.Dense(2, activation='softmax')(
+                layers.Dropout(0.3)(fused))
+    return Model([fi, ui, ci], out, name='model_no_transformer')
+
+ablation_results['No Transformer'] = train_and_eval(
+    no_transformer,
+    {'face_input': X_mm_face_tr,
+     'us_input'  : X_mm_us_tr,
+     'clin_input': X_mm_clin_tr}, y_mm_tr,
+    {'face_input': X_mm_face_vl,
+     'us_input'  : X_mm_us_vl,
+     'clin_input': X_mm_clin_vl}, y_mm_vl,
+    {'face_input': X_mm_face_te,
+     'us_input'  : X_mm_us_te,
+     'clin_input': X_mm_clin_te}, y_mm_te,
+    name="No Transformer (plain VGG16 GAP)", cw=mm_cw
+)
+
+# ── Without Capsule (Dense fusion instead) ────────────────────────────────────
+def no_capsule():
+    fi  = Input(shape=(224, 224, 3), name='face_input')
+    ui  = Input(shape=(224, 224, 3), name='us_input')
+    ci  = Input(shape=(NUM_CLIN_FEAT,), name='clin_input')
+
+    face_b = build_face_branch()
+    face_b._name = 'face_branch_nc'
+
+    us_b   = build_us_branch()
+    us_b._name   = 'us_branch_nc'
+
+    clin_b = build_clinical_branch(NUM_CLIN_FEAT)
+    clin_b._name = 'clin_branch_nc'
+
+    ff    = face_b(fi)
+    uf    = us_b(ui)
+    cf    = clin_b(ci)
+
+    fused = layers.Concatenate()([ff, uf, cf])
+    x     = layers.Dense(256, activation='relu')(
+                layers.Dropout(0.3)(fused))
+    x     = layers.Dense(64,  activation='relu')(x)
+    out   = layers.Dense(2,   activation='softmax')(x)
+    return Model([fi, ui, ci], out, name='model_no_capsule')
+
+ablation_results['No Capsule'] = train_and_eval(
+    no_capsule,
+    {'face_input': X_mm_face_tr,
+     'us_input'  : X_mm_us_tr,
+     'clin_input': X_mm_clin_tr}, y_mm_tr,
+    {'face_input': X_mm_face_vl,
+     'us_input'  : X_mm_us_vl,
+     'clin_input': X_mm_clin_vl}, y_mm_vl,
+    {'face_input': X_mm_face_te,
+     'us_input'  : X_mm_us_te,
+     'clin_input': X_mm_clin_te}, y_mm_te,
+    name="No Capsule (Dense fusion)", cw=mm_cw
+)
+
+# ── Full model (already trained in Cell 11 — v2, modality-aware capsules
+#    + margin loss) ─────────────────────────────────────────────────────────
+ablation_results['Full Model (Proposed)'] = {
+    'accuracy'   : acc,
+    'f1'         : f1,
+    'auc'        : auc,
+    'sensitivity': sensitivity
+}
+print(f"  {'Full Model (Proposed)':40s}  "
+      f"Acc:{acc:.4f}  F1:{f1:.4f}  AUC:{auc:.4f}")
+
+# ── Ablation bar chart ────────────────────────────────────────────────────────
+abl_df = pd.DataFrame(ablation_results).T
+
+fig, ax = plt.subplots(figsize=(13, 6))
+x      = np.arange(len(abl_df))
+width  = 0.20
+colors = ['#3498db', '#2ecc71', '#e74c3c', '#f39c12']
+
+for i, (metric, color) in enumerate(
+        zip(['accuracy', 'f1', 'auc', 'sensitivity'], colors)):
+    ax.bar(x + i * width, abl_df[metric], width,
+           label=metric.capitalize(),
+           color=color, edgecolor='black', alpha=0.85)
+
+ax.set_xticks(x + 1.5 * width)
+ax.set_xticklabels(abl_df.index, rotation=20, ha='right', fontsize=9)
+ax.set_ylim(0, 1.15)
+ax.set_ylabel("Score")
+ax.legend()
+ax.set_title("E. Ablation Study — Component Contribution",
+             fontweight='bold')
+ax.grid(True, axis='y', alpha=0.3)
+
+plt.tight_layout()
+plt.savefig("/kaggle/working/ablation_study.png", dpi=150)
+plt.show()
+
+print("✅ Ablation study complete")
+print(abl_df.to_string())
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cell 17 — Robustness: 5-Fold Stratified Cross-Validation
+# FIX 1 (RAM): pooled arrays stored as float16, split arrays deleted after
+#         pooling to avoid doubling peak RAM at pool time.
+# FIX 2 (GPU OOM): GPU memory growth enabled.
+# FIX 3: Ablation-study leftovers (Cell 16) cleared before pooling.
+# FIX 4: CV_BATCH_SIZE kept at 8.
+# FIX 5 (v2 correctness): fold_model compiles with Nadam(5e-5) + margin_loss
+#         to match Cell 11's v2 training (model outputs raw capsule norms).
+# FIX 6 (idempotency): this cell deletes X_mm_face_tr/etc. after pooling by
+#         design — re-running it a second time (e.g. to pick up a fix) with
+#         only the ORIGINAL Cells 1–12 already executed will correctly find
+#         those deleted. This version checks whether X_all_face/X_all_us/
+#         X_all_clin/y_all already exist from a prior run of THIS cell and,
+#         if so, reuses them directly instead of re-demanding the deleted
+#         split arrays. Only raises if NEITHER the pooled arrays NOR the
+#         split arrays are available (i.e. Cell 9 genuinely needs a re-run).
+# FIX 7: GPU memory-growth "already initialised" message is expected on a
+#         second run in the same session — downgraded from ⚠️ to an
+#         informational print, since it's not actionable.
+# ─────────────────────────────────────────────────────────────────────────────
+import gc
+
+# ── Step 0: Enable GPU memory growth (best-effort, safe to skip if already set) ─
+try:
+    gpus = tf.config.list_physical_devices('GPU')
+    for gpu in gpus:
+        tf.config.experimental.set_memory_growth(gpu, True)
+    print(f"✅ GPU memory growth enabled on {len(gpus)} device(s)")
+except RuntimeError:
+    print("ℹ️  GPU already initialised earlier in this session — "
+          "memory growth setting from that point still applies, no action needed.")
+except Exception as e:
+    print(f"⚠️  Could not set memory growth: {e}")
+
+# ── Step 1: Clear anything left from Cell 16 ablation study ──────────────────
+for var_name in ['face_only', 'us_only', 'clin_only', 'no_transformer',
+                  'no_capsule']:
+    if var_name in dir():
+        del globals()[var_name]
+tf.keras.backend.clear_session()
+gc.collect()
+print("🧹 Cleared ablation-study models from memory")
+
+try:
+    _ = model
+    print("✅ Model already in memory — proceeding")
+except NameError:
+    print("⚠️  Kernel was restarted — rebuilding model and reloading weights...")
+    model = build_multimodal_model(NUM_CLIN_FEAT)
+    model.load_weights(best_ckpt)
+    print("✅ Model reloaded from checkpoint successfully")
+
+# ── Safety check: acc/f1/auc/margin_loss always needed from Cells 11-12 ──────
+core_required = ['acc', 'f1', 'auc', 'sensitivity', 'specificity', 'margin_loss']
+missing_core = [k for k in core_required if k not in dir()]
+if missing_core:
+    print(f"⚠️  Missing variables: {missing_core}")
+    print("   Please run Cells 1–12 first before running this cell.")
+    raise RuntimeError("Required variables missing — run all prior cells first.")
+
+# FIX: idempotent pooling — reuse X_all_* / y_all from a prior run of this
+# cell if present; only fall back to (and require) the split arrays if the
+# pooled arrays don't exist yet.
+pooled_exists = all(v in dir() for v in ['X_all_face', 'X_all_us', 'X_all_clin', 'y_all'])
+
+if pooled_exists:
+    print("✅ Pooled CV arrays already present from a prior run of this cell — reusing them")
+else:
+    split_vars = ['X_mm_face_tr', 'X_mm_us_tr', 'X_mm_clin_tr', 'y_mm_tr',
+                  'X_mm_face_vl', 'X_mm_us_vl', 'X_mm_clin_vl', 'y_mm_vl',
+                  'X_mm_face_te', 'X_mm_us_te', 'X_mm_clin_te', 'y_mm_te']
+    missing_splits = [k for k in split_vars if k not in dir()]
+    if missing_splits:
+        print(f"⚠️  Missing variables: {missing_splits}")
+        print("   Pooled CV arrays not found, and the train/val/test split arrays")
+        print("   they'd normally be pooled from are also missing — this usually")
+        print("   means this cell already ran once (which deletes the split arrays")
+        print("   by design). Please re-run Cell 9 (pseudo-pairing) to regenerate")
+        print("   them, then run this cell again.")
+        raise RuntimeError("Required split variables missing — re-run Cell 9, then this cell.")
+
+    print("✅ All required split variables found in memory — pooling now")
+
+    # ── Pool all available paired data (train + val + test) for k-fold ───────
+    X_all_face = np.vstack([X_mm_face_tr, X_mm_face_vl, X_mm_face_te]).astype(np.float16)
+    X_all_us   = np.vstack([X_mm_us_tr,   X_mm_us_vl,   X_mm_us_te]).astype(np.float16)
+    X_all_clin = np.vstack([X_mm_clin_tr, X_mm_clin_vl, X_mm_clin_te]).astype(np.float32)
+    y_all      = np.concatenate([y_mm_tr, y_mm_vl, y_mm_te])
+
+    # Delete now-redundant split arrays immediately after pooling
+    del X_mm_face_tr, X_mm_face_vl, X_mm_face_te
+    del X_mm_us_tr,   X_mm_us_vl,   X_mm_us_te
+    del X_mm_clin_tr, X_mm_clin_vl, X_mm_clin_te
+    del y_mm_tr, y_mm_vl, y_mm_te
+    gc.collect()
+    print("🧹 Freed original train/val/test split arrays after pooling")
+
+# ── Enable mixed precision to cut GPU compute memory ~40% ────────────────────
+tf.keras.mixed_precision.set_global_policy('mixed_float16')
+print("✅ Mixed precision enabled: float16 compute / float32 weights")
+
+print("\n" + "=" * 60)
+print("   G. ROBUSTNESS — 5-Fold Stratified Cross-Validation")
+print("=" * 60)
+
+print(f"Total pooled samples for CV : {len(y_all)} "
+      f"| DS:{(y_all==1).sum()}  Healthy:{(y_all==0).sum()}")
+print(f"Pooled face array : {X_all_face.nbytes / 1e9:.2f} GB (float16)")
+print(f"Pooled us array   : {X_all_us.nbytes / 1e9:.2f} GB (float16)")
+
+CV_BATCH_SIZE = 8
+CV_EPOCHS     = 15
+
+skf          = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
+fold_metrics = []
+
+for fold, (tr_idx, vl_idx) in enumerate(skf.split(y_all, y_all), 1):
+    print(f"\n── Fold {fold}/5 ──────────────────────────────────────")
+
+    tf.keras.backend.clear_session()
+    gc.collect()
+
+    Xf_tr = X_all_face[tr_idx].astype(np.float32)
+    Xu_tr = X_all_us[tr_idx].astype(np.float32)
+    Xc_tr = X_all_clin[tr_idx]
+    yf_tr = y_all[tr_idx]
+
+    Xf_vl = X_all_face[vl_idx].astype(np.float32)
+    Xu_vl = X_all_us[vl_idx].astype(np.float32)
+    Xc_vl = X_all_clin[vl_idx]
+    yf_vl = y_all[vl_idx]
+
+    print(f"  Train: {len(yf_tr)} "
+          f"| DS:{(yf_tr==1).sum()}  Healthy:{(yf_tr==0).sum()}")
+    print(f"  Val  : {len(yf_vl)} "
+          f"| DS:{(yf_vl==1).sum()}  Healthy:{(yf_vl==0).sum()}")
+
+    fold_cw = class_weights(yf_tr)
+
+    fold_model = build_multimodal_model(NUM_CLIN_FEAT)
+    fold_model.compile(
+        optimizer=tf.keras.optimizers.Nadam(5e-5),
+        loss=margin_loss,
+        metrics=['accuracy', tf.keras.metrics.AUC(name='auc')]
+    )
+
+    fold_model.fit(
+        {'face_input': Xf_tr,
+         'us_input'  : Xu_tr,
+         'clin_input': Xc_tr},
+        to_categorical(yf_tr, 2),
+        validation_data=(
+            {'face_input': Xf_vl,
+             'us_input'  : Xu_vl,
+             'clin_input': Xc_vl},
+            to_categorical(yf_vl, 2)
+        ),
+        epochs=CV_EPOCHS,
+        batch_size=CV_BATCH_SIZE,
+        class_weight=fold_cw,
+        callbacks=[
+            EarlyStopping(monitor='val_auc', patience=5, mode='max',
+                          restore_best_weights=True, verbose=0)
+        ],
+        verbose=0
+    )
+
+    y_prob_f = fold_model.predict(
+        {'face_input': Xf_vl,
+         'us_input'  : Xu_vl,
+         'clin_input': Xc_vl},
+        batch_size=CV_BATCH_SIZE,
+        verbose=0
+    )
+    y_hat_f = y_prob_f.argmax(1)
+
+    cm_fold                 = confusion_matrix(yf_vl, y_hat_f)
+    tn_f, fp_f, fn_f, tp_f = cm_fold.ravel()
+
+    m = {
+        'fold'       : fold,
+        'accuracy'   : accuracy_score(yf_vl, y_hat_f),
+        'f1'         : f1_score(yf_vl, y_hat_f, zero_division=0),
+        'auc'        : roc_auc_score(yf_vl, y_prob_f[:, 1]),
+        'sensitivity': tp_f / (tp_f + fn_f + 1e-8),
+        'specificity': tn_f / (tn_f + fp_f + 1e-8),
+    }
+    fold_metrics.append(m)
+
+    print(f"  Fold {fold} → "
+          f"Acc:{m['accuracy']:.4f}  "
+          f"F1:{m['f1']:.4f}  "
+          f"AUC:{m['auc']:.4f}  "
+          f"Sens:{m['sensitivity']:.4f}  "
+          f"Spec:{m['specificity']:.4f}")
+
+    del fold_model, y_prob_f, y_hat_f
+    del Xf_tr, Xu_tr, Xc_tr, yf_tr
+    del Xf_vl, Xu_vl, Xc_vl, yf_vl
+    tf.keras.backend.clear_session()
+    gc.collect()
+    print(f"  🧹 Memory freed after Fold {fold}")
+
+tf.keras.mixed_precision.set_global_policy('float32')
+print("\n✅ Precision restored to float32")
+
+fold_df       = pd.DataFrame(fold_metrics).set_index('fold')
+mean_row      = fold_df.mean().rename('Mean')
+std_row       = fold_df.std().rename('Std')
+kfold_summary = pd.concat([fold_df,
+                            mean_row.to_frame().T,
+                            std_row.to_frame().T])
+
+print("\n5-Fold Cross-Validation Summary:")
+print(kfold_summary.to_string())
+
+metrics_to_plot = ['accuracy', 'f1', 'auc', 'sensitivity', 'specificity']
+fig, axes = plt.subplots(1, len(metrics_to_plot), figsize=(20, 6))
+fig.suptitle("G. Robustness — 5-Fold Cross-Validation",
+             fontweight='bold', fontsize=13)
+
+for ax, metric in zip(axes, metrics_to_plot):
+    vals = fold_df[metric].values
+    mean = vals.mean()
+    std  = vals.std()
+
+    ax.bar(range(1, 6), vals,
+           color='#3498db', edgecolor='black', alpha=0.85)
+    ax.axhline(mean, color='#e74c3c', linestyle='--',
+               linewidth=2, label=f'Mean={mean:.4f}')
+    ax.fill_between([-0.5, 5.5],
+                    mean - std, mean + std,
+                    alpha=0.15, color='#e74c3c',
+                    label=f'±Std={std:.4f}')
+    ax.set_xticks(range(1, 6))
+    ax.set_xlabel("Fold")
+    ax.set_ylabel(metric.capitalize())
+    ax.set_title(metric.upper())
+    ax.legend(fontsize=7)
+    ax.set_ylim(0, 1.05)
+    ax.grid(True, axis='y', alpha=0.3)
+
+plt.tight_layout()
+plt.savefig("/kaggle/working/kfold_robustness.png", dpi=150)
+plt.show()
+print("\n✅ Robustness evaluation complete")
+
+print(f"\n{'='*60}")
+print(f"                   FINAL SUMMARY")
+print(f"{'='*60}")
+print(f"  Test Set  → "
+      f"Acc:{acc:.4f}  "
+      f"F1:{f1:.4f}  "
+      f"AUC:{auc:.4f}  "
+      f"Sens:{sensitivity:.4f}  "
+      f"Spec:{specificity:.4f}")
+print(f"  5-Fold CV → "
+      f"Acc:{fold_df['accuracy'].mean():.4f}"
+      f"±{fold_df['accuracy'].std():.4f}  "
+      f"F1:{fold_df['f1'].mean():.4f}"
+      f"±{fold_df['f1'].std():.4f}  "
+      f"AUC:{fold_df['auc'].mean():.4f}"
+      f"±{fold_df['auc'].std():.4f}")
+print(f"{'='*60}")

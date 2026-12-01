@@ -1,0 +1,462 @@
+^C
+Traceback (most recent call last):
+  File "/usr/local/bin/pip3", line 10, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/pip/_internal/cli/main.py", line 78, in main
+    command = create_command(cmd_name, isolated=("--isolated" in cmd_args))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.12/dist-packages/pip/_internal/commands/__init__.py", line 114, in create_command
+    module = importlib.import_module(module_path)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/importlib/__init__.py", line 90, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 999, in exec_module
+  File "<frozen importlib._bootstrap>", line 488, in _call_with_frames_removed
+  File "/usr/local/lib/python3.12/dist-packages/pip/_internal/commands/install.py", line 15, in <module>
+    from pip._internal.cli.req_command import (
+  File "/usr/local/lib/python3.12/dist-packages/pip/_internal/cli/req_command.py", line 18, in <module>
+    from pip._internal.index.collector import LinkCollector
+  File "/usr/local/lib/python3.12/dist-packages/pip/_internal/index/collector.py", line 31, in <module>
+    from pip._vendor import requests
+  File "/usr/local/lib/python3.12/dist-packages/pip/_vendor/requests/__init__.py", line 146, in <module>
+    from . import packages, utils
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 995, in exec_module
+  File "<frozen importlib._bootstrap_external>", line 1073, in get_code
+  File "<frozen importlib._bootstrap_external>", line 653, in _check_name_wrapper
+  File "<frozen importlib._bootstrap_external>", line 1182, in get_filename
+KeyboardInterrupt
+
+
+✅ Imports done
+TF version : 2.19.0
+GPU        : [PhysicalDevice(name='/physical_device:GPU:0', device_type='GPU'), PhysicalDevice(name='/physical_device:GPU:1', device_type='GPU')]
+Paths:
+  FACE_DS_DIR   : /kaggle/input/datasets/meermohdamjadhossain/another-all-merged-dataset/merged_dataset
+  US_DS_DIR     : /kaggle/input/datasets/meermohdamjadhossain/dataset-of-fetus/Dataset for Fetus Framework
+  CLINICAL_FILE : /kaggle/input/datasets/meermohdamjadhossain/dataset-of-fetus/ObjectDetection.xlsx
+
+✅ All imports done
+TF  : 2.19.0
+GPU : [PhysicalDevice(name='/physical_device:GPU:0', device_type='GPU'), PhysicalDevice(name='/physical_device:GPU:1', device_type='GPU')]
+
+
+✅ Face images loaded: 6810
+class_name
+Down Syndrome    3405
+Healthy          3405
+Name: count, dtype: int64
+
+✅ Face EDA complete
+
+
+
+✅ Ultrasound images loaded: 1684
+class_name
+Healthy          1197
+Down Syndrome     487
+Name: count, dtype: int64
+
+Breakdown by subset:
+subset                                                class_name   
+External Test Set                                     Down Syndrome     92
+                                                      Healthy           64
+Internal Test Set                                     Down Syndrome     84
+                                                      Healthy           72
+Set1-Training and Validation Sets CNN                 Healthy          812
+Set2-Training and Validation Sets ANN Scoring system  Down Syndrome    311
+                                                      Healthy          249
+
+✅ Ultrasound EDA complete
+
+
+
+✅ ObjectDetection.xlsx — 9433 rows, 1131 unique images
+   Structures (9): ['CM', 'IT', 'NT', 'midbrain', 'nasal bone', 'nasal skin', 'nasal tip', 'palate', 'thalami']
+
+✅ Engineered 36 clinical features per image
+   Healthy samples from xlsx: 1131
+
+✅ Clinical dataset — 2262 samples (Healthy:1131, DS:1131)
+
+✅ Clinical feature engineering complete
+
+
+Loading Face Images (6810 images)...
+  500/6810...
+  1000/6810...
+  1500/6810...
+  2000/6810...
+  2500/6810...
+  3000/6810...
+  3500/6810...
+  4000/6810...
+  4500/6810...
+  5000/6810...
+  5500/6810...
+  6000/6810...
+  6500/6810...
+Loading Ultrasound Images (1684 images)...
+  500/1684...
+  1000/1684...
+  1500/1684...
+
+✅ Face  — (6810, 224, 224, 3)  DS:3405 Healthy:3405
+✅ US    — (1684, 224, 224, 3)    DS:487 Healthy:1197
+
+✅ Preprocessing complete
+
+
+Face           → Train:4766 Val:1022 Test:1022
+Ultrasound     → Train:1178 Val:253 Test:253
+Clinical       → Train:1582 Val:340 Test:340
+
+Face  class weights : {0: np.float64(1.0), 1: np.float64(1.0)}
+US    class weights : {0: np.float64(0.7037037037037037), 1: np.float64(1.7272727272727273)}
+
+Clinical SMOTE : Counter({np.int32(0): 791, np.int32(1): 791}) → Counter({np.int32(0): 791, np.int32(1): 791})
+
+✅ Split + class-weight computation complete
+
+
+📊 Face Train             Total:4766 ✅:4766 ❌:0 (0.0%)
+📊 Face Val               Total:1022 ✅:1022 ❌:0 (0.0%)
+📊 Face Test              Total:1022 ✅:1022 ❌:0 (0.0%)
+📊 US Train               Total:1178 ✅:1178 ❌:0 (0.0%)
+📊 US Val                 Total:253 ✅:253 ❌:0 (0.0%)
+📊 US Test                Total:253 ✅:253 ❌:0 (0.0%)
+
+✅ Final clean sizes:
+   Face — Train:4766 Val:1022 Test:1022
+   US   — Train:1178 Val:253 Test:253
+   Clin — Train:1582 Val:340 Test:340
+
+
+✅ Train    pseudo-pairs: 1132 | DS:341 Healthy:791
+✅ Val      pseudo-pairs: 243 | DS:73 Healthy:170
+✅ Test     pseudo-pairs: 243 | DS:73 Healthy:170
+
+Multimodal class weights: {0: np.float64(0.7155499367888748), 1: np.float64(1.6598240469208212)}
+
+
+I0000 00:00:1783462693.955498      57 gpu_device.cc:2019] Created device /job:localhost/replica:0/task:0/device:GPU:0 with 13756 MB memory:  -> device: 0, name: Tesla T4, pci bus id: 0000:00:04.0, compute capability: 7.5
+I0000 00:00:1783462693.961622      57 gpu_device.cc:2019] Created device /job:localhost/replica:0/task:0/device:GPU:1 with 13756 MB memory:  -> device: 1, name: Tesla T4, pci bus id: 0000:00:05.0, compute capability: 7.5
+Downloading data from https://storage.googleapis.com/tensorflow/keras-applications/vgg16/vgg16_weights_tf_dim_ordering_tf_kernels_notop.h5
+58889256/58889256 ━━━━━━━━━━━━━━━━━━━━ 0s 0us/step
+Model: "multimodal_ds_detector"
+┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━┓
+┃ Layer (type)        ┃ Output Shape      ┃    Param # ┃ Connected to      ┃
+┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━┩
+│ face_input          │ (None, 224, 224,  │          0 │ -                 │
+│ (InputLayer)        │ 3)                │            │                   │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ us_input            │ (None, 224, 224,  │          0 │ -                 │
+│ (InputLayer)        │ 3)                │            │                   │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ clin_input          │ (None, 36)        │          0 │ -                 │
+│ (InputLayer)        │                   │            │                   │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ face_branch         │ (None, 512)       │ 14,979,392 │ face_input[0][0]  │
+│ (Functional)        │                   │            │                   │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ us_branch           │ (None, 512)       │ 17,082,176 │ us_input[0][0]    │
+│ (Functional)        │                   │            │                   │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ clinical_branch     │ (None, 128)       │     11,456 │ clin_input[0][0]  │
+│ (Functional)        │                   │            │                   │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ face_caps_dense     │ (None, 64)        │     32,832 │ face_branch[0][0] │
+│ (Dense)             │                   │            │                   │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ us_caps_dense       │ (None, 64)        │     32,832 │ us_branch[0][0]   │
+│ (Dense)             │                   │            │                   │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ clin_caps_dense     │ (None, 64)        │      8,256 │ clinical_branch[… │
+│ (Dense)             │                   │            │                   │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ face_caps_reshape   │ (None, 4, 16)     │          0 │ face_caps_dense[… │
+│ (Reshape)           │                   │            │                   │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ us_caps_reshape     │ (None, 4, 16)     │          0 │ us_caps_dense[0]… │
+│ (Reshape)           │                   │            │                   │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ clin_caps_reshape   │ (None, 4, 16)     │          0 │ clin_caps_dense[… │
+│ (Reshape)           │                   │            │                   │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ face_caps_squash    │ (None, 4, 16)     │          0 │ face_caps_reshap… │
+│ (Lambda)            │                   │            │                   │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ us_caps_squash      │ (None, 4, 16)     │          0 │ us_caps_reshape[… │
+│ (Lambda)            │                   │            │                   │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ clin_caps_squash    │ (None, 4, 16)     │          0 │ clin_caps_reshap… │
+│ (Lambda)            │                   │            │                   │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ primary_caps_concat │ (None, 12, 16)    │          0 │ face_caps_squash… │
+│ (Concatenate)       │                   │            │ us_caps_squash[0… │
+│                     │                   │            │ clin_caps_squash… │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ digit_caps          │ (None, 2, 16)     │      6,144 │ primary_caps_con… │
+│ (CapsuleLayer)      │                   │            │                   │
+├─────────────────────┼───────────────────┼────────────┼───────────────────┤
+│ caps_norm (Lambda)  │ (None, 2)         │          0 │ digit_caps[0][0]  │
+└─────────────────────┴───────────────────┴────────────┴───────────────────┘
+ Total params: 32,153,088 (122.65 MB)
+ Trainable params: 16,880,128 (64.39 MB)
+ Non-trainable params: 15,272,960 (58.26 MB)
+
+✅ Model built successfully (v2: modality-aware capsules + margin loss ready)
+
+
+Training on 1132 pseudo-pairs | 17 steps/epoch
+Validation on 243 pseudo-pairs
+Epoch 1/70
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1783462707.649670     151 service.cc:152] XLA service 0x270fefc0 initialized for platform CUDA (this does not guarantee that XLA will be used). Devices:
+I0000 00:00:1783462707.649736     151 service.cc:160]   StreamExecutor device (0): Tesla T4, Compute Capability 7.5
+I0000 00:00:1783462707.649743     151 service.cc:160]   StreamExecutor device (1): Tesla T4, Compute Capability 7.5
+I0000 00:00:1783462709.578025     151 cuda_dnn.cc:529] Loaded cuDNN version 91002
+I0000 00:00:1783462743.420549     151 device_compiler.h:188] Compiled cluster using XLA!  This line is logged at most once for the lifetime of the process.
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 680ms/step - accuracy: 0.6553 - auc: 0.6485 - loss: 0.6037 - precision: 0.0000e+00 - recall: 0.0000e+00
+Epoch 1: val_auc improved from -inf to 0.89897, saving model to /kaggle/working/checkpoints/best_model.keras
+17/17 ━━━━━━━━━━━━━━━━━━━━ 89s 3s/step - accuracy: 0.6586 - auc: 0.6527 - loss: 0.6022 - precision: 0.0000e+00 - recall: 0.0000e+00 - val_accuracy: 0.8519 - val_auc: 0.8990 - val_loss: 0.6063 - val_precision: 0.0000e+00 - val_recall: 0.0000e+00 - learning_rate: 5.0000e-05
+Epoch 2/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 777ms/step - accuracy: 0.8031 - auc: 0.8360 - loss: 0.4473 - precision: 0.0000e+00 - recall: 0.0000e+00
+Epoch 2: val_auc improved from 0.89897 to 0.95267, saving model to /kaggle/working/checkpoints/best_model.keras
+17/17 ━━━━━━━━━━━━━━━━━━━━ 47s 1s/step - accuracy: 0.8048 - auc: 0.8380 - loss: 0.4465 - precision: 0.0000e+00 - recall: 0.0000e+00 - val_accuracy: 0.9053 - val_auc: 0.9527 - val_loss: 0.4587 - val_precision: 0.0000e+00 - val_recall: 0.0000e+00 - learning_rate: 5.0000e-05
+Epoch 3/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 825ms/step - accuracy: 0.8781 - auc: 0.9356 - loss: 0.3373 - precision: 0.9412 - recall: 0.0268
+Epoch 3: val_auc improved from 0.95267 to 0.97034, saving model to /kaggle/working/checkpoints/best_model.keras
+17/17 ━━━━━━━━━━━━━━━━━━━━ 19s 1s/step - accuracy: 0.8788 - auc: 0.9361 - loss: 0.3362 - precision: 0.9444 - recall: 0.0283 - val_accuracy: 0.9300 - val_auc: 0.9703 - val_loss: 0.3430 - val_precision: 1.0000 - val_recall: 0.0041 - learning_rate: 5.0000e-05
+Epoch 4/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 842ms/step - accuracy: 0.8895 - auc: 0.9498 - loss: 0.2649 - precision: 0.9983 - recall: 0.1536
+Epoch 4: val_auc improved from 0.97034 to 0.97896, saving model to /kaggle/working/checkpoints/best_model.keras
+17/17 ━━━━━━━━━━━━━━━━━━━━ 19s 1s/step - accuracy: 0.8907 - auc: 0.9504 - loss: 0.2639 - precision: 0.9979 - recall: 0.1556 - val_accuracy: 0.9218 - val_auc: 0.9790 - val_loss: 0.2660 - val_precision: 1.0000 - val_recall: 0.1070 - learning_rate: 5.0000e-05
+Epoch 5/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 791ms/step - accuracy: 0.9409 - auc: 0.9823 - loss: 0.1983 - precision: 0.9975 - recall: 0.3368
+Epoch 5: val_auc improved from 0.97896 to 0.98319, saving model to /kaggle/working/checkpoints/best_model.keras
+17/17 ━━━━━━━━━━━━━━━━━━━━ 18s 1s/step - accuracy: 0.9404 - auc: 0.9821 - loss: 0.1977 - precision: 0.9969 - recall: 0.3393 - val_accuracy: 0.9218 - val_auc: 0.9832 - val_loss: 0.2116 - val_precision: 0.9867 - val_recall: 0.3045 - learning_rate: 5.0000e-05
+Epoch 6/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 769ms/step - accuracy: 0.9522 - auc: 0.9891 - loss: 0.1509 - precision: 0.9970 - recall: 0.6198
+Epoch 6: val_auc improved from 0.98319 to 0.98931, saving model to /kaggle/working/checkpoints/best_model.keras
+17/17 ━━━━━━━━━━━━━━━━━━━━ 17s 1s/step - accuracy: 0.9529 - auc: 0.9894 - loss: 0.1504 - precision: 0.9971 - recall: 0.6225 - val_accuracy: 0.9342 - val_auc: 0.9893 - val_loss: 0.1665 - val_precision: 0.9931 - val_recall: 0.5926 - learning_rate: 5.0000e-05
+Epoch 7/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 788ms/step - accuracy: 0.9533 - auc: 0.9898 - loss: 0.1247 - precision: 0.9919 - recall: 0.7676
+Epoch 7: val_auc improved from 0.98931 to 0.99124, saving model to /kaggle/working/checkpoints/best_model.keras
+17/17 ━━━━━━━━━━━━━━━━━━━━ 18s 1s/step - accuracy: 0.9537 - auc: 0.9899 - loss: 0.1243 - precision: 0.9919 - recall: 0.7697 - val_accuracy: 0.9671 - val_auc: 0.9912 - val_loss: 0.1399 - val_precision: 0.9883 - val_recall: 0.6955 - learning_rate: 5.0000e-05
+Epoch 8/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 823ms/step - accuracy: 0.9769 - auc: 0.9959 - loss: 0.0964 - precision: 0.9918 - recall: 0.8720
+Epoch 8: val_auc improved from 0.99124 to 0.99500, saving model to /kaggle/working/checkpoints/best_model.keras
+17/17 ━━━━━━━━━━━━━━━━━━━━ 18s 1s/step - accuracy: 0.9772 - auc: 0.9959 - loss: 0.0962 - precision: 0.9919 - recall: 0.8730 - val_accuracy: 0.9506 - val_auc: 0.9950 - val_loss: 0.1135 - val_precision: 1.0000 - val_recall: 0.8272 - learning_rate: 5.0000e-05
+Epoch 9/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 810ms/step - accuracy: 0.9815 - auc: 0.9984 - loss: 0.0818 - precision: 0.9940 - recall: 0.9234
+Epoch 9: val_auc improved from 0.99500 to 0.99621, saving model to /kaggle/working/checkpoints/best_model.keras
+17/17 ━━━━━━━━━━━━━━━━━━━━ 18s 1s/step - accuracy: 0.9817 - auc: 0.9984 - loss: 0.0815 - precision: 0.9941 - recall: 0.9238 - val_accuracy: 0.9671 - val_auc: 0.9962 - val_loss: 0.1015 - val_precision: 0.9952 - val_recall: 0.8601 - learning_rate: 5.0000e-05
+Epoch 10/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 786ms/step - accuracy: 0.9747 - auc: 0.9976 - loss: 0.0678 - precision: 0.9848 - recall: 0.9502
+Epoch 10: val_auc improved from 0.99621 to 0.99651, saving model to /kaggle/working/checkpoints/best_model.keras
+17/17 ━━━━━━━━━━━━━━━━━━━━ 18s 1s/step - accuracy: 0.9752 - auc: 0.9977 - loss: 0.0674 - precision: 0.9852 - recall: 0.9509 - val_accuracy: 0.9753 - val_auc: 0.9965 - val_loss: 0.0878 - val_precision: 0.9908 - val_recall: 0.8889 - learning_rate: 5.0000e-05
+Epoch 11/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 784ms/step - accuracy: 0.9935 - auc: 0.9998 - loss: 0.0536 - precision: 0.9973 - recall: 0.9777
+Epoch 11: val_auc did not improve from 0.99651
+17/17 ━━━━━━━━━━━━━━━━━━━━ 16s 978ms/step - accuracy: 0.9933 - auc: 0.9997 - loss: 0.0535 - precision: 0.9971 - recall: 0.9776 - val_accuracy: 0.9671 - val_auc: 0.9949 - val_loss: 0.0762 - val_precision: 0.9825 - val_recall: 0.9259 - learning_rate: 5.0000e-05
+Epoch 12/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 797ms/step - accuracy: 0.9955 - auc: 0.9994 - loss: 0.0476 - precision: 0.9955 - recall: 0.9852
+Epoch 12: val_auc improved from 0.99651 to 0.99794, saving model to /kaggle/working/checkpoints/best_model.keras
+17/17 ━━━━━━━━━━━━━━━━━━━━ 18s 1s/step - accuracy: 0.9955 - auc: 0.9994 - loss: 0.0476 - precision: 0.9954 - recall: 0.9849 - val_accuracy: 0.9835 - val_auc: 0.9979 - val_loss: 0.0661 - val_precision: 0.9872 - val_recall: 0.9547 - learning_rate: 5.0000e-05
+Epoch 13/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 808ms/step - accuracy: 0.9982 - auc: 0.9999 - loss: 0.0351 - precision: 0.9990 - recall: 0.9970
+Epoch 13: val_auc did not improve from 0.99794
+17/17 ━━━━━━━━━━━━━━━━━━━━ 17s 1s/step - accuracy: 0.9982 - auc: 0.9999 - loss: 0.0351 - precision: 0.9990 - recall: 0.9969 - val_accuracy: 0.9588 - val_auc: 0.9954 - val_loss: 0.0569 - val_precision: 0.9706 - val_recall: 0.9506 - learning_rate: 5.0000e-05
+Epoch 14/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 806ms/step - accuracy: 0.9985 - auc: 0.9999 - loss: 0.0342 - precision: 0.9976 - recall: 0.9919
+Epoch 14: val_auc did not improve from 0.99794
+17/17 ━━━━━━━━━━━━━━━━━━━━ 17s 1s/step - accuracy: 0.9985 - auc: 0.9999 - loss: 0.0341 - precision: 0.9975 - recall: 0.9920 - val_accuracy: 0.9424 - val_auc: 0.9912 - val_loss: 0.0630 - val_precision: 0.9536 - val_recall: 0.9300 - learning_rate: 5.0000e-05
+Epoch 15/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 795ms/step - accuracy: 0.9989 - auc: 1.0000 - loss: 0.0300 - precision: 0.9983 - recall: 0.9977
+Epoch 15: val_auc improved from 0.99794 to 0.99804, saving model to /kaggle/working/checkpoints/best_model.keras
+17/17 ━━━━━━━━━━━━━━━━━━━━ 18s 1s/step - accuracy: 0.9989 - auc: 1.0000 - loss: 0.0299 - precision: 0.9982 - recall: 0.9976 - val_accuracy: 0.9794 - val_auc: 0.9980 - val_loss: 0.0498 - val_precision: 0.9793 - val_recall: 0.9753 - learning_rate: 5.0000e-05
+Epoch 16/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 784ms/step - accuracy: 0.9997 - auc: 1.0000 - loss: 0.0263 - precision: 1.0000 - recall: 0.9960
+Epoch 16: val_auc did not improve from 0.99804
+17/17 ━━━━━━━━━━━━━━━━━━━━ 16s 977ms/step - accuracy: 0.9997 - auc: 1.0000 - loss: 0.0263 - precision: 1.0000 - recall: 0.9960 - val_accuracy: 0.9794 - val_auc: 0.9973 - val_loss: 0.0402 - val_precision: 0.9795 - val_recall: 0.9835 - learning_rate: 5.0000e-05
+Epoch 17/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 798ms/step - accuracy: 1.0000 - auc: 1.0000 - loss: 0.0212 - precision: 0.9999 - recall: 1.0000
+Epoch 17: val_auc did not improve from 0.99804
+17/17 ━━━━━━━━━━━━━━━━━━━━ 17s 995ms/step - accuracy: 1.0000 - auc: 1.0000 - loss: 0.0213 - precision: 0.9999 - recall: 1.0000 - val_accuracy: 0.8930 - val_auc: 0.9728 - val_loss: 0.0741 - val_precision: 0.8871 - val_recall: 0.9053 - learning_rate: 5.0000e-05
+Epoch 18/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 810ms/step - accuracy: 0.9998 - auc: 1.0000 - loss: 0.0187 - precision: 0.9990 - recall: 0.9994
+Epoch 18: val_auc did not improve from 0.99804
+17/17 ━━━━━━━━━━━━━━━━━━━━ 17s 1s/step - accuracy: 0.9998 - auc: 1.0000 - loss: 0.0187 - precision: 0.9989 - recall: 0.9994 - val_accuracy: 0.9630 - val_auc: 0.9952 - val_loss: 0.0407 - val_precision: 0.9480 - val_recall: 0.9753 - learning_rate: 5.0000e-05
+Epoch 19/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 814ms/step - accuracy: 0.9995 - auc: 1.0000 - loss: 0.0185 - precision: 0.9990 - recall: 0.9998
+Epoch 19: val_auc did not improve from 0.99804
+17/17 ━━━━━━━━━━━━━━━━━━━━ 17s 1s/step - accuracy: 0.9994 - auc: 1.0000 - loss: 0.0185 - precision: 0.9988 - recall: 0.9997 - val_accuracy: 0.9794 - val_auc: 0.9966 - val_loss: 0.0380 - val_precision: 0.9520 - val_recall: 0.9794 - learning_rate: 5.0000e-05
+Epoch 20/70
+17/17 ━━━━━━━━━━━━━━━━━━━━ 0s 799ms/step - accuracy: 1.0000 - auc: 1.0000 - loss: 0.0148 - precision: 1.0000 - recall: 1.0000
+Epoch 20: val_auc did not improve from 0.99804
+17/17 ━━━━━━━━━━━━━━━━━━━━ 17s 992ms/step - accuracy: 1.0000 - auc: 1.0000 - loss: 0.0148 - precision: 1.0000 - recall: 1.0000 - val_accuracy: 0.9835 - val_auc: 0.9962 - val_loss: 0.0301 - val_precision: 0.9755 - val_recall: 0.9835 - learning_rate: 5.0000e-05
+Epoch 20: early stopping
+Restoring model weights from the end of the best epoch: 15.
+
+✅ Training complete
+
+
+=======================================================
+       TEST SET — FINAL METRICS
+=======================================================
+  Accuracy    : 0.9753
+  F1 Score    : 0.9589
+  AUC-ROC     : 0.9927
+  Sensitivity : 0.9589  (Recall / TPR)
+  Specificity : 0.9824  (TNR)
+  Precision   : 0.9589
+=======================================================
+
+Classification Report:
+               precision    recall  f1-score   support
+
+      Healthy       0.98      0.98      0.98       170
+Down Syndrome       0.96      0.96      0.96        73
+
+     accuracy                           0.98       243
+    macro avg       0.97      0.97      0.97       243
+ weighted avg       0.98      0.98      0.98       243
+
+
+✅ Evaluation complete
+
+
+Default threshold (= argmax) : 0.5000
+Optimal threshold            : 0.4431
+Best F1 (val set)            : 0.9730
+
+=======================================================
+      THRESHOLD COMPARISON — Test Set
+=======================================================
+
+  [Default  (0.50, = argmax)]
+  Accuracy    : 0.9753
+  F1-Score    : 0.9589
+  Sensitivity : 0.9589
+  Specificity : 0.9824
+
+  [Optimal  (0.44)]
+  Accuracy    : 0.9465
+  F1-Score    : 0.9172
+  Sensitivity : 0.9863
+  Specificity : 0.9294
+
+✅ Optimal threshold saved: 0.4431
+
+✅ Clinical branch weights copied from trained model
+shap_values type : <class 'numpy.ndarray'>
+New API 3D — DS shap shape: (50, 36)
+✅ SHAP shape verified: (50, 36)
+
+⚠️  Could not set memory growth (may already be initialised): Physical devices cannot be modified after being initialized
+============================================================
+            ABLATION STUDY
+============================================================
+2026-07-07 22:27:41.416010: E external/local_xla/xla/stream_executor/cuda/cuda_timer.cc:86] Delay kernel timed out: measured time has sub-optimal accuracy. There may be a missing warmup execution, please investigate in Nsight Systems.
+2026-07-07 22:27:41.615099: E external/local_xla/xla/stream_executor/cuda/cuda_timer.cc:86] Delay kernel timed out: measured time has sub-optimal accuracy. There may be a missing warmup execution, please investigate in Nsight Systems.
+2026-07-07 22:27:42.879123: E external/local_xla/xla/stream_executor/cuda/cuda_timer.cc:86] Delay kernel timed out: measured time has sub-optimal accuracy. There may be a missing warmup execution, please investigate in Nsight Systems.
+2026-07-07 22:27:43.051415: E external/local_xla/xla/stream_executor/cuda/cuda_timer.cc:86] Delay kernel timed out: measured time has sub-optimal accuracy. There may be a missing warmup execution, please investigate in Nsight Systems.
+2026-07-07 22:27:45.904224: E external/local_xla/xla/stream_executor/cuda/cuda_timer.cc:86] Delay kernel timed out: measured time has sub-optimal accuracy. There may be a missing warmup execution, please investigate in Nsight Systems.
+2026-07-07 22:27:46.216865: E external/local_xla/xla/stream_executor/cuda/cuda_timer.cc:86] Delay kernel timed out: measured time has sub-optimal accuracy. There may be a missing warmup execution, please investigate in Nsight Systems.
+2026-07-07 22:28:30.381816: E external/local_xla/xla/stream_executor/cuda/cuda_timer.cc:86] Delay kernel timed out: measured time has sub-optimal accuracy. There may be a missing warmup execution, please investigate in Nsight Systems.
+2026-07-07 22:28:30.572973: E external/local_xla/xla/stream_executor/cuda/cuda_timer.cc:86] Delay kernel timed out: measured time has sub-optimal accuracy. There may be a missing warmup execution, please investigate in Nsight Systems.
+2026-07-07 22:28:31.488589: E external/local_xla/xla/stream_executor/cuda/cuda_timer.cc:86] Delay kernel timed out: measured time has sub-optimal accuracy. There may be a missing warmup execution, please investigate in Nsight Systems.
+2026-07-07 22:28:31.657017: E external/local_xla/xla/stream_executor/cuda/cuda_timer.cc:86] Delay kernel timed out: measured time has sub-optimal accuracy. There may be a missing warmup execution, please investigate in Nsight Systems.
+2026-07-07 22:28:33.807919: E external/local_xla/xla/stream_executor/cuda/cuda_timer.cc:86] Delay kernel timed out: measured time has sub-optimal accuracy. There may be a missing warmup execution, please investigate in Nsight Systems.
+2026-07-07 22:28:34.132754: E external/local_xla/xla/stream_executor/cuda/cuda_timer.cc:86] Delay kernel timed out: measured time has sub-optimal accuracy. There may be a missing warmup execution, please investigate in Nsight Systems.
+  Face Only                                 Acc:0.9218  F1:0.8758  AUC:0.9738
+  Ultrasound Only                           Acc:0.9342  F1:0.8873  AUC:0.9792
+  Clinical Only                             Acc:0.9824  F1:0.9826  AUC:0.9991
+  No Transformer (plain VGG16 GAP)          Acc:0.9259  F1:0.8902  AUC:0.9898
+  No Capsule (Dense fusion)                 Acc:0.9506  F1:0.9211  AUC:0.9873
+  Full Model (Proposed)                     Acc:0.9753  F1:0.9589  AUC:0.9927
+
+✅ Ablation study complete
+                       accuracy        f1       auc  sensitivity
+Face Only              0.921811  0.875817  0.973811     0.917808
+US Only                0.934156  0.887324  0.979210     0.863014
+Clinical Only          0.982353  0.982558  0.999100     0.994118
+No Transformer         0.925926  0.890244  0.989847     1.000000
+No Capsule             0.950617  0.921053  0.987349     0.958904
+Full Model (Proposed)  0.975309  0.958904  0.992748     0.958904
+
+
+ℹ️  GPU already initialised earlier in this session — memory growth setting from that point still applies, no action needed.
+🧹 Cleared ablation-study models from memory
+✅ Model already in memory — proceeding
+✅ All required split variables found in memory — pooling now
+🧹 Freed original train/val/test split arrays after pooling
+✅ Mixed precision enabled: float16 compute / float32 weights
+
+============================================================
+   G. ROBUSTNESS — 5-Fold Stratified Cross-Validation
+============================================================
+Total pooled samples for CV : 1618 | DS:487  Healthy:1131
+Pooled face array : 0.49 GB (float16)
+Pooled us array   : 0.49 GB (float16)
+
+── Fold 1/5 ──────────────────────────────────────
+  Train: 1294 | DS:390  Healthy:904
+  Val  : 324 | DS:97  Healthy:227
+  Fold 1 → Acc:0.9907  F1:0.9843  AUC:0.9988  Sens:0.9691  Spec:1.0000
+  🧹 Memory freed after Fold 1
+
+── Fold 2/5 ──────────────────────────────────────
+  Train: 1294 | DS:389  Healthy:905
+  Val  : 324 | DS:98  Healthy:226
+  Fold 2 → Acc:0.9846  F1:0.9744  AUC:0.9977  Sens:0.9694  Spec:0.9912
+  🧹 Memory freed after Fold 2
+
+── Fold 3/5 ──────────────────────────────────────
+  Train: 1294 | DS:389  Healthy:905
+  Val  : 324 | DS:98  Healthy:226
+  Fold 3 → Acc:0.9568  F1:0.9231  AUC:0.9979  Sens:0.8571  Spec:1.0000
+  🧹 Memory freed after Fold 3
+
+── Fold 4/5 ──────────────────────────────────────
+  Train: 1295 | DS:390  Healthy:905
+  Val  : 323 | DS:97  Healthy:226
+  Fold 4 → Acc:0.9567  F1:0.9255  AUC:0.9912  Sens:0.8969  Spec:0.9823
+  🧹 Memory freed after Fold 4
+
+── Fold 5/5 ──────────────────────────────────────
+  Train: 1295 | DS:390  Healthy:905
+  Val  : 323 | DS:97  Healthy:226
+  Fold 5 → Acc:0.9659  F1:0.9424  AUC:0.9949  Sens:0.9278  Spec:0.9823
+  🧹 Memory freed after Fold 5
+
+✅ Precision restored to float32
+
+5-Fold Cross-Validation Summary:
+      accuracy        f1       auc  sensitivity  specificity
+1     0.990741  0.984293  0.998819     0.969072     1.000000
+2     0.984568  0.974359  0.997697     0.969388     0.991150
+3     0.956790  0.923077  0.997878     0.857143     1.000000
+4     0.956656  0.925532  0.991196     0.896907     0.982301
+5     0.965944  0.942408  0.994891     0.927835     0.982301
+Mean  0.970940  0.949934  0.996096     0.924069     0.991150
+Std   0.015867  0.028065  0.003107     0.048245     0.008850
+
+
+✅ Robustness evaluation complete
+
+============================================================
+                   FINAL SUMMARY
+============================================================
+  Test Set  → Acc:0.9753  F1:0.9589  AUC:0.9927  Sens:0.9589  Spec:0.9824
+  5-Fold CV → Acc:0.9709±0.0159  F1:0.9499±0.0281  AUC:0.9961±0.0031
+============================================================
