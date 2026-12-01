@@ -11,7 +11,6 @@
 
 <br>
 
-[<img src="Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/assets/badges/paper.png" alt="Paper" height="34">](Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/paper/Paper%20of%20Multimodal%20DS%20Detection%20Full%20Report%21%21%21.pdf)
 [<img src="Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/assets/badges/notebook.png" alt="Notebook" height="34">](Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/notebook/deep_ds_pipeline_v2.ipynb)
 [<img src="Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/assets/badges/logs.png" alt="Logs" height="34">](Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/logs/run_output_v2.txt)
 
@@ -123,16 +122,13 @@ flowchart TB
 
 ## 📊 Results
 
-### Hold-out split (243 class-matched pseudo-pairs · 73 DS · 170 Healthy)
+### Notebook v2 hold-out split (243 class-matched pseudo-pairs · 73 DS · 170 Healthy)
 
 | | Accuracy | F1 (DS) | AUC-ROC | Sensitivity | Specificity |
 |---|:--:|:--:|:--:|:--:|:--:|
-| **Paper (v1 run)** | 0.8683 | 0.7808 | 0.9253 | 0.7808 | 0.9059 |
 | **Notebook (v2 run)** | **0.9753** | **0.9589** | **0.9927** | 0.9589 | 0.9824 |
 
-v2 confusion matrix: 167 TN · 3 FP · 3 FN · 70 TP. Weights restored from epoch 15 (v2) vs epoch 1 (v1).
-
-These are reported results from different model versions, not a single comparison. The samples are class-matched across unrelated datasets, not patient-level multimodal cases.
+v2 confusion matrix: 167 TN · 3 FP · 3 FN · 70 TP. The log restores weights from epoch 15. Samples are class-matched across unrelated datasets, not patient-level multimodal cases.
 
 <table>
 <tr>
@@ -141,14 +137,13 @@ These are reported results from different model versions, not a single compariso
 </tr>
 </table>
 
-### Five-fold stratified cross-validation (1,618 samples · 487 DS)
+### Notebook v2 five-fold stratified cross-validation (1,618 samples · 487 DS)
 
 | | Accuracy | F1 | AUC | Sensitivity | Specificity |
 |---|:--:|:--:|:--:|:--:|:--:|
-| Paper (v1) | 96.05% | 0.9338 | 0.9929 ± 0.0036 | 0.9261 | 0.9752 |
 | Notebook (v2) | 97.09% ± 1.59 | 0.9499 ± 0.0281 | 0.9961 ± 0.0031 | 0.9241 | 0.9912 |
 
-**Validation caveat:** the v2 notebook pools train, validation, and hold-out samples before five-fold splitting. Its CV includes the original hold-out samples, so it is not independent confirmation of the hold-out result. The paper's values are reported as published and have not been independently reproduced here.
+**Validation caveat:** the notebook pools train, validation, and hold-out samples before five-fold splitting. Its CV includes the original hold-out samples, so it is not independent confirmation of the hold-out result.
 
 <details open>
 <summary><b>🧪 Ablation (notebook v2)</b> — the clinical-only branch scores highest</summary>
@@ -205,18 +200,19 @@ Lowering the threshold trades specificity for sensitivity (3 → 1 missed DS cas
 
 <a id="evidence"></a>
 
-## 🔬 Final-paper claims checked against repository evidence
+## 🔬 Notebook v2 evidence and limitations
 
-| Claim in the final paper | What the supplied artifacts establish |
+| Topic | What the matched v2 artifacts establish |
 |---|---|
-| Test AUC 0.9253; CV AUC 0.9929 ± 0.0036 | Final paper v1 reports these values. The separate v2 log reports test AUC 0.9927 and CV AUC 0.9961 ± 0.0031. Do not mix the versions; v2 CV includes the hold-out samples. |
-| Multimodal fusion beats every single branch (DeLong *p* < 0.05) | **Not supported.** Paper Table 12 reports single-branch AUCs of 0.9786, 0.9758, and 0.9943 versus 0.9253 for fusion; its stated positive ΔAUCs conflict with those values. The supplied notebook/logs contain no reproducible DeLong analysis. |
-| 95% bootstrap CI [0.9104, 0.9402] | The paper reports this interval, but the repository has no reproducible bootstrap implementation or output. |
-| Grad-CAM localises NT / nasal bone with 85.7% accuracy | Not reproducible from the supplied files: no expert landmark annotations or IoU calculation are included, the notebook logs failures for all four examples, and the supplied heatmap figure is blank. |
-| LIME is consistent on 87% of DS images | Not reproducible from the supplied files; there is an example figure but no per-image consistency definition, calculation, or output. |
-| SHAP: thalami_height and it_height are most discriminative | The paper reports this for v1; the v2 SHAP figures rank other features. Both concern the clinical branch trained on synthetic DS rows, so they explain the constructed labels, not observed DS biology. |
-| Clinical DS data come from annotations and SMOTE | **Incorrect for the supplied notebook.** All source workbook cases are Healthy; DS rows are generated synthetically before splitting. SMOTE is a no-op on the already balanced v2 training data. |
-| The three modalities establish multimodal evidence for patients | **Not established.** The notebook creates class-matched pseudo-pairs from unrelated sources, not patient-level combinations. |
+| Hold-out results | The v2 log reports accuracy 0.9753, DS F1/sensitivity 0.9589, specificity 0.9824, and AUC 0.9927 on 243 class-matched pseudo-pairs. |
+| Five-fold CV | The v2 log reports AUC 0.9961 ± 0.0031, but the notebook pools train, validation, and hold-out samples before folding. Treat this as internal, non-independent CV. |
+| Fusion vs. individual branches | Clinical-only AUC is 0.9991 versus 0.9927 for the full model. The notebook does not include a reproducible DeLong comparison, and the clinical class is synthetic. |
+| Bootstrap confidence interval | No bootstrap implementation or output is present in the v2 notebook/logs. |
+| Grad-CAM localization | The notebook logs failures for all four examples; the saved heatmap figure is blank. No expert landmarks or IoU calculation are included. |
+| LIME consistency | The repository contains example explanations, but no per-image consistency definition, calculation, or output. |
+| SHAP feature ranking | The v2 figures show feature rankings for the synthetic clinical labels; these explain the engineered class construction, not observed DS biology. |
+| Clinical DS examples | All source workbook cases are Healthy. The notebook generates DS rows synthetically before splitting; SMOTE does not change the already balanced v2 training data. |
+| Patient-level multimodal evidence | Not established: the notebook matches unrelated modality samples by class label, not by patient. |
 
 <a id="structure"></a>
 
@@ -225,7 +221,7 @@ Lowering the threshold trades specificity for sensitivity (3 → 1 missed DS cas
 ```text
 Deep-DS-Multimodal-Down-Syndrome-Screening/
 └── Deep-DS-Multimodal-Down-Syndrome-Screening/
-    ├── 📄 paper/        final paper (PDF; v1 run)
+    ├── 📄 paper/        separate PDF, excluded from this v2 evidence summary
     ├── 📓 notebook/     Kaggle pipeline (v2): preprocessing, model, XAI, ablation, CV
     ├── 🧾 logs/         run output (v2) and revised-code listing
     ├── 🖼️ figures/      20 figures from the runs (renamed in reading order)
