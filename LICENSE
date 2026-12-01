@@ -21,4 +21,3 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Note: the Kaggle datasets used by the notebook (face images, fetal ultrasound images, ObjectDetection.xlsx) and the ImageNet VGG-16 weights are third-party assets with their own terms and are NOT covered by this licence.
-

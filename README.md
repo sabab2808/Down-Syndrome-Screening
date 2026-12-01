@@ -49,7 +49,7 @@ Deep-DS explores whether three complementary data sources can be combined for Do
 | 🙂 | **Facial images** (6,810) | merged Kaggle face dataset, 50 / 50 DS vs Healthy | VGG-16 (ImageNet) → GAP → Dense(512) |
 | 🩻 | **Fetal ultrasound** (1,684) | "fetus framework" dataset, 487 DS / 1,197 Healthy | VGG-16 → Transformer attention → Dense(512) |
 | 📏 | **Clinical features** (36-d) | bounding-box geometry of 9 fetal structures from `ObjectDetection.xlsx` | Dense(64→128) + BatchNorm |
-| 🧲 | **Fusion** | 512 + 512 + 128 = **1,152-d** (paper v1) / modality-aware capsules (v2) | Capsule layer with dynamic routing → DS / Healthy |
+| 🧲 | **Fusion** | Modality-aware primary capsules with dynamic routing and margin loss (v2) | DS / Healthy |
 | 💡 | **Explainability** | SHAP (clinical) · LIME (face) · Grad-CAM (ultrasound) | post-hoc |
 
 <a id="pipeline"></a>
@@ -112,8 +112,7 @@ flowchart TB
 > [!IMPORTANT]
 > 1. **The clinical DS class is synthetic.** Every record in `ObjectDetection.xlsx` is Healthy. The "DS" rows are copies of healthy rows rescaled by literature-based factors (e.g. NT × 1.30–1.55, IT × 0.65–0.85, CM × 1.20–1.50) plus noise. The clinical-only score (AUC ≈ 0.999) therefore measures how well a model recovers these rules, **not** real Down syndrome biology, and SHAP rankings on this branch reflect the generator.
 > 2. **Pseudo-pairs, not patients.** Face, ultrasound and clinical samples come from unrelated sources and are matched only by class label.
-> 3. **The fused model does not beat its best single branch** in either the paper (Table 12) or the notebook ablation.
-> 4. **Two result versions exist** (paper v1 and notebook v2); they are reported separately below.
+> 3. **The full model does not beat the synthetic clinical-only branch** in the v2 ablation (AUC 0.9927 vs 0.9991).
 >
 > Full evidence and suggested fixes: [`docs/DATA_AND_VALIDITY_NOTES.md`](Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/docs/DATA_AND_VALIDITY_NOTES.md).
 
@@ -215,19 +214,21 @@ Lowering the threshold trades specificity for sensitivity (3 → 1 missed DS cas
 
 <a id="structure"></a>
 
-## 🗂️ Repository structure
+## 🗂️ Matched v2 artifacts
 
 ```text
-Deep-DS-Multimodal-Down-Syndrome-Screening/
+Repository root/
+├── 📄 README.md
+├── ⚖️ LICENSE
+├── 🧾 DATA_AND_VALIDITY_NOTES.md
 └── Deep-DS-Multimodal-Down-Syndrome-Screening/
-    ├── 📄 paper/        separate PDF, excluded from this v2 evidence summary
-    ├── 📓 notebook/     Kaggle pipeline (v2): preprocessing, model, XAI, ablation, CV
-    ├── 🧾 logs/         run output (v2) and revised-code listing
-    ├── 🖼️ figures/      20 figures from the runs (renamed in reading order)
-    ├── 🧾 docs/         data provenance and validity notes
-    ├── 🎨 assets/       banner and local badges
-    ├── 📦 requirements.txt
-    └── ⚖️ LICENSE
+    └── Deep-DS-Multimodal-Down-Syndrome-Screening/
+        ├── 📓 notebook/     v2 pipeline: preprocessing, model, XAI, ablation, CV
+        ├── 🧾 logs/         v2 run output and revised-code listing
+        ├── 🖼️ figures/      figures used by the v2 summary
+        ├── 🧾 docs/         project documentation
+        ├── 🎨 assets/       banner and local badges
+        └── 📦 requirements.txt
 ```
 
 <a id="reproduce"></a>
@@ -238,20 +239,6 @@ Deep-DS-Multimodal-Down-Syndrome-Screening/
 2. Attach the three Kaggle datasets referenced in the notebook (merged face images, fetal-ultrasound dataset, `ObjectDetection.xlsx`); **datasets are not redistributed here**.
 3. Run top to bottom. Key settings: Nadam, learning rate 5×10⁻⁵, batch 64, up to 70 epochs, early stopping on `val_auc` (patience 5), seed fixed in the notebook.
 
-<details>
-<summary><b>⚙️ Hyper-parameters (paper v1)</b></summary>
-<br>
-
-| Setting | Value |
-|---|---|
-| Optimiser / LR | Nadam / 5×10⁻⁵ |
-| Batch / epochs | 64 / 70 (early stopping, patience 5) |
-| Input | 224 × 224 × 3, ImageNet VGG-16, 80% of base layers frozen |
-| Fusion | concatenation → Dropout 0.25 → capsule layer (16 × 16) |
-| Class weights | US: Healthy 0.703, DS 1.727 · multimodal: Healthy 0.7155, DS 1.6598 |
-
-</details>
-
 <a id="roadmap"></a>
 
 ## 🗺️ Roadmap
@@ -261,7 +248,7 @@ Deep-DS-Multimodal-Down-Syndrome-Screening/
 - [ ] Generate any synthetic data after splitting; keep paired copies within one split
 - [ ] Use patient-level paired data, or switch to decision-level fusion and drop multimodal-benefit claims
 - [ ] Fix and re-run Grad-CAM; add the localisation, DeLong and bootstrap analyses, or remove the claims
-- [ ] Align paper, figures and logs to one run; multi-seed evaluation and an external test set
+- [ ] Align v2 figures, logs, and evaluation outputs; add multi-seed evaluation and an external test set
 - [ ] Check source/scanner leakage in the face and ultrasound datasets
 
 ## 🧑‍⚕️ Ethics
@@ -270,6 +257,6 @@ Deep-DS is a research prototype. Any real use would need prospective validation,
 
 ## ⚖️ License
 
-Code and documentation: [MIT](Deep-DS-Multimodal-Down-Syndrome-Screening/Deep-DS-Multimodal-Down-Syndrome-Screening/LICENSE). Datasets and pretrained weights have their own terms.
+Code and documentation: [MIT](LICENSE). Datasets and pretrained weights have their own terms.
 
 <div align="center"><br>⭐ <i>If you find this useful, consider starring the repository.</i> ⭐</div>
